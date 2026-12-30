@@ -109,7 +109,7 @@ Notes save a third of a second after you pause, and when you leave the window or
 Push a tag and GitHub builds both installers and puts them on a release:
 
 ```sh
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.4.1 && git push origin v0.4.1
 ```
 
 The website in `site/` updates itself on every push to `main`.

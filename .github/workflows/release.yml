@@ -1,4 +1,4 @@
-# Builds the installers. Push a tag such as v0.4.0 to put them on a release.
+# Builds the installers. Push a tag such as v0.4.1 to put them on a release.
 # Every other push builds them too, and leaves them on the run's page.
 name: Installers
 on:

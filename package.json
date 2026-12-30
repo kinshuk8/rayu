@@ -1,7 +1,7 @@
 {
   "name": "rayu",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A quiet writing app for prose and screenplays. Rust inside, plain files outside.",
   "type": "module",
   "author": "Kinshuk Kontala",
