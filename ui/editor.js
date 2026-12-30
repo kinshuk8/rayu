@@ -78,14 +78,14 @@ export class Editor {
     const files = [...(data?.files || [])].filter((f) => f.type.startsWith('image/')); if (!files.length) return false;
     e.preventDefault(); const at = pos ?? this.view.state.selection.main.from; this.hooks.addImages(files, at); return true;
   }
-  load(text, sel = 0, isScript = false) { this.isScript = isScript; const p = Math.min(sel, text.length); this.view.setState(this.state(text, { anchor: p })); }
+  load(text, sel = 0, isScript = false) { if (this.view.dom.querySelector('.cm-panels')?.contains(document.activeElement)) document.activeElement.blur(); /* let the find box finish before it goes */ this.isScript = isScript; const p = Math.min(sel, text.length); this.view.setState(this.state(text, { anchor: p })); }
   /** Replace the text after an outside edit, touching only what differs so the cursor stays put. */
   patch(text) {
     const old = this.text; let a = 0, z = 0; const max = Math.min(old.length, text.length);
     while (a < max && old[a] === text[a]) a++; while (z < max - a && old[old.length - 1 - z] === text[text.length - 1 - z]) z++;
     this.view.dispatch({ changes: { from: a, to: old.length - z, insert: text.slice(a, text.length - z) } });
   }
-  get text() { return this.view.state.doc.toString(); }
+  get text() { const d = this.view.state.doc; if (this.of !== d) { this.of = d; this.whole = d.toString(); } return this.whole; } // the same text is asked for many times between keystrokes
   reconfigure() { this.view.dispatch({ effects: [this.look.reconfigure(this.lookExt()), this.cfg.reconfigure(this.config()), this.spell.reconfigure(this.spellAttr())] }); }
   /** Hold the line being typed at a fixed height, and feed the page to meet it. */
   center(now) {

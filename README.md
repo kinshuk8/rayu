@@ -33,11 +33,17 @@ There’s also Plain, Night, Novelist and Typewriter.
 
 <img src="assets/typewriter.gif" width="720" alt="Typewriter mode: letters land at a fixed point while the paper slides left, then feeds up">
 
+<br>
+
+<img src="site/img/desk.webp" alt="The writing timer beside a chapter, with a ginger cat at the foot of the page">
+
 ## What’s inside
 
 - **Real pages.** A4, US Letter, A5, paperback or any size, with your margins, typeface and spacing.
 - **Screenplays that format themselves.** Proper page counts, PDF, and Final Draft (`.fdx`) export.
-- **Sound.** Four keyboards and ten background noises to mix, and room for your own recordings.
+- **Sound.** Four keyboards, ten background noises and three kinds of lo-fi, all made live by the app. Add your own recordings too.
+- **A writing timer.** Pomodoro rounds that count your words, with lo-fi that stops for breaks if you like.
+- **Company.** A cat, a dog or a sparrow at the foot of the page. It keeps still while you type.
 - **Plain files.** Markdown and [Fountain](https://fountain.io) in a folder you choose. No account, nothing uploaded.
 - **The rest.** Scene cards you can drag, `[[links]]`, full-text search, focus, outline, word targets, and Telugu that looks right in every theme.
 
@@ -69,6 +75,9 @@ On Windows, use Ctrl for ⌘ and Alt for ⌥.
 | ⌘⇧A / ⌘⇧S / ⌘⇧O | Appearance / sound / outline |
 | ⌘⇧P / ⌘E | Scene cards / read |
 | ⌘⇧Y / ⌘D | Typewriter mode / focus |
+| ⌘⇧D | Timer and pet |
+| ⌘⇧U | Start or pause the timer |
+| ⌘⇧J | Play or stop lo-fi |
 | ⌘⇧M | Mute |
 | ⌘⇧E | Export as PDF |
 
@@ -93,23 +102,27 @@ Rust handles files, search, audio, fonts and windows. The page is drawn by the w
 | Path | What it does |
 | --- | --- |
 | `core/src/library.rs` | Every read and write in your folder |
-| `core/src/synth.rs`, `ambience.rs`, `mixer.rs` | Keyboards, noises and mixing, all worked out in code |
+| `core/src/synth.rs`, `ambience.rs`, `lofi.rs`, `mixer.rs` | Keyboards, noises and mixing, all worked out in code |
 | `app/src/` | Window, menus, sound card, your added sounds |
 | `ui/themes.js` | The themes. Copy one to add your own |
 | `ui/fountain.js` | Screenplay reading, page layout, PDF and .fdx |
 
-`npm test` checks files, sound and screenplay pages. `test/app_e2e.py` drives the real app on Linux.
+`npm test` checks files, sound, the timer and screenplay pages, including long random runs. `test/app_e2e.py` drives the real app on Linux, `test/app_stress.py` mistreats it, and `test/monkey.py` uses the browser version at random.
 
 ## Saving
 
 Notes save a third of a second after you pause, and when you leave the window or quit. If another app changes a file while you're editing it, Rāyu keeps both versions. Deleted notes go to the Trash.
+
+## Updates
+
+Once a day, Rāyu asks GitHub whether there’s a newer version, and shows a Download button if there is. It sends nothing about you or your writing. You can turn it off at the bottom of **Appearance**.
 
 ## Making a release
 
 Push a tag and GitHub builds both installers and puts them on a release:
 
 ```sh
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.5.1 && git push origin v0.5.1
 ```
 
 The website in `site/` updates itself on every push to `main`.

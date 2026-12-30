@@ -3,12 +3,16 @@ import { h, icon } from './icons.js';
 import { stem } from './names.js';
 import { Editor, openSearchPanel, undo, redo } from './editor.js';
 import { setFocus, refreshLinks, forgetWidths, dry, setBreaks, breaks, kinds } from './live.js';
-import { Sound, BOARDS, NOISES } from './sound.js';
+import { Sound, BOARDS, NOISES, MUSIC } from './sound.js';
+import { Timer, PHASES, clock } from './timer.js';
+import { Pet, PETS, COATS, draw, still, colours, sizeOf } from './pet.js';
 import { toHTML, page } from './render.js';
 import { THEMES, BASE, FONTS, PAPERS, LETTERS, CARETS, FOCUS, fontCSS } from './themes.js';
 import { isScript, layout as pagesOf, pdf, fdx, scriptHTML, facts, ELEMENTS } from './fountain.js';
 import { proseBreaks } from './pages.js';
-import { cards, split, join } from './cards.js';
+import { cards, split, join, grown } from './cards.js';
+import { mend } from './mend.js';
+import * as fresh from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -19,9 +23,11 @@ const keyName = (s) => mac ? s : s.replace('⌘⇧', 'Ctrl+Shift+').replace('⌘
 const prefs = {
   theme: 'plain', day: 'plain', dusk: 'night', follow: false, mods: {}, mine: {}, scriptPage: 'letter', motion: true, spell: true,
   board: 'typewriter', volume: 60, sound: true, bell: false, noise: {}, mute: false,
+  music: { station: 'dusk', volume: 45, on: false }, timer: { focus: 25, short: 5, long: 15, every: 4, auto: true, chime: true, music: false }, made: { day: '', rounds: 0, words: 0 }, updates: true, asked: 0, offer: {}, later: '', pet: { kind: 'none', coat: 'ink', name: '' }, seen: 0,
   side: innerWidth > 760, panel: null, group: '', sort: 'recent', last: null, pos: {}, targets: {}, closed: {},
 };
-try { Object.assign(prefs, JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')) || {}); } catch { /* defaults are fine */ }
+let returning = false;
+try { const was = JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')); returning = !!was; Object.assign(prefs, mend(prefs, was, { base: BASE, papers: PAPERS, letters: LETTERS, carets: CARETS, focus: FOCUS, themes: THEMES, pets: PETS, coats: COATS, music: MUSIC })); } catch { /* defaults are fine */ }
 let prefTimer;
 const keep = () => { clearTimeout(prefTimer); prefTimer = setTimeout(keepNow, 200); };
 const keepNow = () => { try { localStorage.setItem('rayu.prefs', JSON.stringify(prefs)); } catch { /* storage is off */ } };
@@ -166,26 +172,29 @@ async function folder() {
 
 /* ── Library: folders, then the sheets in one of them ────── */
 let treeEl, sheetsEl, dragging = null, peeks = new Map();
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), STEP = 60; let shown = STEP, drawn = '', total = 0; // a long list is drawn as far as you've scrolled
+const more = () => { if (shown >= total) return false; shown += STEP; sheets(); return true; };
 const inGroup = (p) => !prefs.group || p.startsWith(prefs.group + '/');
 function sidebar() {
   treeEl = h('div', { id: 'tree', role: 'tree', 'aria-label': 'Folders' }); sheetsEl = h('div', { id: 'list', role: 'listbox', 'aria-label': 'Sheets' });
   sidebar.accept = (el, dir) => { el.ondragover = (e) => { if (dragging == null) return; e.preventDefault(); e.stopPropagation(); el.classList.add('drop'); }; el.ondragleave = () => el.classList.remove('drop'); el.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('drop'); if (dragging) move(dragging, dir); dragging = null; }; };
   const walkKeys = (el, extra) => (e) => {
     const rows = [...el.querySelectorAll('[data-path]')], i = rows.indexOf(document.activeElement); if (i < 0) return; const p = rows[i].dataset.path;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); rows[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); } else if (extra(e, rows[i], p)) e.preventDefault();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.key === 'ArrowDown' && el === sheetsEl && i === rows.length - 1 && more()) return el.querySelectorAll('[data-path]')[i + 1]?.focus(); rows[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); } else if (extra(e, rows[i], p)) e.preventDefault();
     else if (p && e.key === 'F2') { e.preventDefault(); editRow(p); } else if (p && ((e.key === 'Backspace' && e.metaKey) || e.key === 'Delete')) { e.preventDefault(); trash(p); }
   };
   treeEl.onkeydown = walkKeys(treeEl, (e, r, p) => { const want = { ArrowRight: 'false', ArrowLeft: 'true' }[e.key]; if (want && r.ariaExpanded === want) { fold(p); return true; } if (e.key === 'ArrowRight') { sheetsEl.querySelector('[data-path]')?.focus(); return true; } });
+  sheetsEl.onscroll = () => { if (sheetsEl.scrollTop + sheetsEl.clientHeight * 2 > sheetsEl.scrollHeight) more(); };
   sheetsEl.onkeydown = walkKeys(sheetsEl, (e) => { if (e.key === 'ArrowLeft') { treeEl.querySelector('.open')?.focus(); return true; } });
   const plus = (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['New note', () => create(prefs.group)], ['New screenplay', () => create(prefs.group, undefined, true)], ['New folder', folder]]); };
   $('side').replaceChildren(h('div', { id: 'groups' }, h('div.side-top'), h('button.find', { onclick: () => palette() }, icon('search', 15), 'Find', h('kbd', {}, keyName('⌘K'))), treeEl, h('div.side-foot', {}, h('button.lib', { id: 'lib', onclick: desktop ? () => run('library') : null, title: desktop ? 'Change library folder' : 'Notes in this preview stay in your browser' }))),
-    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl));
+    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; shown = STEP; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; shown = STEP; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl, h('div', { id: 'update', role: 'status', hidden: true })));
 }
 const fold = (p) => { prefs.closed[p] ? delete prefs.closed[p] : prefs.closed[p] = 1; keep(); tree(); };
-function pickGroup(p) { prefs.group = p; keep(); tree(); sheetsEl.scrollTop = 0; if (moving()) sheetsEl.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' }); }
+function pickGroup(p) { shown = STEP; prefs.group = p; keep(); tree(); sheetsEl.scrollTop = 0; if (moving()) sheetsEl.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' }); }
 function tree() {
   if (!treeEl) return; const had = treeEl.contains(document.activeElement) ? document.activeElement.dataset.path : null, top = treeEl.scrollTop; if (prefs.group && !entries.some((e) => e.path === prefs.group)) prefs.group = '';
-  const dirs = (dir) => entries.filter((e) => e.type === 'folder' && dirOf(e.path) === dir).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' })), count = (d) => entries.filter((e) => e.type === 'note' && (!d || e.path.startsWith(d + '/'))).length;
+  const dirs = (dir) => entries.filter((e) => e.type === 'folder' && dirOf(e.path) === dir).sort((a, b) => byName.compare(a.path, b.path)), count = (d) => entries.filter((e) => e.type === 'note' && (!d || e.path.startsWith(d + '/'))).length;
   const row = (path, name, depth, kids, e) => { const r = h('button.row' + (path === (prefs.group || '') ? '.open' : ''), { role: 'treeitem', draggable: !!path, 'data-path': path, 'aria-level': depth + 1, 'aria-selected': String(path === (prefs.group || '')), 'aria-expanded': kids ? String(!prefs.closed[path]) : null, style: `padding-left:${6 + depth * 14}px`, onclick: () => pickGroup(path), ondblclick: () => path && editRow(path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); if (e) rowMenu(ev, e); }, ondragstart: (ev) => { dragging = path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', path); }, ondragend: () => { dragging = null; } },
     h('span.tw', { onclick: (ev) => { if (kids) { ev.stopPropagation(); fold(path); } }, ondblclick: (ev) => ev.stopPropagation() }, kids ? icon('chev', 12) : null), icon(path ? 'folder' : 'stack', 15), h('span', {}, name), h('small', {}, String(count(path)))); sidebar.accept(r, path); return r; };
   const out = [row('', 'All sheets', 0, false)], walk = (dir, depth) => { for (const e of dirs(dir)) { const kids = dirs(e.path).length > 0; out.push(row(e.path, e.path.split('/').pop(), depth, kids, e)); if (kids && !prefs.closed[e.path]) walk(e.path, depth + 1); } }; walk('', 0);
@@ -199,13 +208,15 @@ function gist(text, path) {
 const DAY = 864e5, when = (ms) => { const d = new Date(ms), now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); return ms >= mid ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ms >= mid - DAY ? 'Yesterday' : ms >= mid - DAY * 6 ? d.toLocaleDateString(undefined, { weekday: 'long' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }); };
 function sheets() {
   if (!sheetsEl) return; const had = sheetsEl.contains(document.activeElement) ? document.activeElement.dataset.path : null, top = sheetsEl.scrollTop; $('where').replaceChildren(h('span', {}, prefs.group ? prefs.group.split('/').pop() : 'All sheets'), icon('down', 12));
-  const all = entries.filter((e) => e.type === 'note' && inGroup(e.path)).sort(prefs.sort === 'name' ? (a, b) => stem(a.path).localeCompare(stem(b.path), undefined, { numeric: true, sensitivity: 'base' }) : (a, b) => b.mtime - a.mtime);
-  sheetsEl.replaceChildren(...(all.length ? all.map((e) => { const p = peeks.get(e.path), words = p?.words ?? 0; return h('button.entry' + (e.path === note ? '.open' : ''), { role: 'option', draggable: true, 'data-path': e.path, 'aria-selected': String(e.path === note), onclick: () => open(e.path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); rowMenu(ev, e); }, ondragstart: (ev) => { dragging = e.path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', e.path); }, ondragend: () => { dragging = null; } }, h('strong', {}, stem(e.path)), h('span.g', {}, p?.gist || 'Empty'), h('span.m', {}, h('span', {}, when(e.mtime)), isScript(e.path) && h('span', {}, 'Screenplay'), h('span', {}, `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`))); }) : [h('p.none', {}, prefs.group ? 'This folder is empty.' : 'Nothing here yet. Press the pencil to start writing.')]));
+  const all = entries.filter((e) => e.type === 'note' && inGroup(e.path)).sort(prefs.sort === 'name' ? (a, b) => byName.compare(stem(a.path), stem(b.path)) : (a, b) => b.mtime - a.mtime);
+  total = all.length; const part = all.slice(0, shown).map((e) => { const p = peeks.get(e.path); if (p && p.gist == null) p.gist = gist(p.text, e.path); return [e, p?.gist, p?.words ?? 0, when(e.mtime)]; });
+  const now = JSON.stringify([prefs.group, note, total, part.map(([e, ...x]) => [e.path, ...x])]); if (now === drawn) return; drawn = now;
+  sheetsEl.replaceChildren(...(all.length ? part.map(([e, g, n, at]) => h('button.entry' + (e.path === note ? '.open' : ''), { role: 'option', draggable: true, 'data-path': e.path, 'aria-selected': String(e.path === note), onclick: () => open(e.path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); rowMenu(ev, e); }, ondragstart: (ev) => { dragging = e.path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', e.path); }, ondragend: () => { dragging = null; } }, h('strong', {}, stem(e.path)), h('span.g', {}, g || 'Empty'), h('span.m', {}, h('span', {}, at), isScript(e.path) && h('span', {}, 'Screenplay'), h('span', {}, `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`)))) : [h('p.none', {}, prefs.group ? 'This folder is empty.' : 'Nothing here yet. Press the pencil to start writing.')]));
   sheetsEl.scrollTop = top; if (had) sheetsEl.querySelector(`[data-path="${CSS.escape(had)}"]`)?.focus();
 }
-async function peek() { const l = await store.previews().catch(() => null); if (!l) return; peeks = new Map(l.map((p) => [p.path, { gist: gist(p.text, p.path), words: p.words }])); sheets(); }
+async function peek() { const l = await store.previews().catch(() => null); if (!l) return; peeks = new Map(l.map((p) => [p.path, { text: p.text, words: p.words }])); sheets(); }
 /** Keep the open sheet's entry in step with what's being typed, without redrawing the list. */
-function peekNow() { const r = note && sheetsEl?.querySelector(`[data-path="${CSS.escape(note)}"]`); if (!r) return; const g = gist(ed.text.slice(0, 900), note), n = words(ed.text); peeks.set(note, { gist: g, words: n }); r.querySelector('.g').textContent = g || 'Empty'; r.querySelector('.m').lastChild.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`; }
+function peekNow() { if (!note) return; const g = gist(ed.text.slice(0, 900), note), n = words(ed.text); peeks.set(note, { gist: g, words: n }); const r = sheetsEl?.querySelector(`[data-path="${CSS.escape(note)}"]`); if (!r) return; drawn = ''; r.querySelector('.g').textContent = g || 'Empty'; r.querySelector('.m').lastChild.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`; }
 async function editRow(path) {
   if (entries.find((e) => e.path === path)?.type === 'note') { await open(path); $('title').focus(); $('title').select(); return; } // sheets are renamed where their name is
   const row = treeEl.querySelector(`[data-path="${CSS.escape(path)}"]`); if (!row) return;
@@ -236,32 +247,32 @@ function menu(x, y, items) {
 function frame() {
   const b = (id, ic, label, key) => h('button.ib', { id: 'b-' + id, title: `${label} (${keyName(key)})`, 'aria-label': label, onclick: () => run(id) }, icon(ic));
   const title = h('input', { id: 'title', 'aria-label': 'Name', spellcheck: false, autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.view.focus(); } if (e.key === 'Escape') { title.value = stem(note); ed.view.focus(); } }, onblur: () => { if (note && title.value.trim() && title.value !== stem(note)) rename(note, title.value); else if (note) title.value = stem(note); } });
-  $('bar').replaceChildren(h('div.group', {}, b('sidebar', 'side', 'Library', '⌘\\')), title, h('div.group.end', {}, b('cards', 'cards', 'Scene cards', '⌘⇧P'), b('read', 'read', 'Read', '⌘E'), b('look', 'look', 'Appearance', '⌘⇧A'), b('sounds', 'sound', 'Sound', '⌘⇧S'), b('outline', 'list', 'Outline', '⌘⇧O')));
-  $('foot').replaceChildren(h('button.fb', { id: 'count', title: 'Outline and word target', onclick: () => openPanel('outline') }), h('span', { id: 'element' }), h('div.push'), h('span', { id: 'saved' }));
+  $('bar').replaceChildren(h('div.group', {}, b('sidebar', 'side', 'Library', '⌘\\')), title, h('div.group.end', {}, b('cards', 'cards', 'Scene cards', '⌘⇧P'), b('read', 'read', 'Read', '⌘E'), b('look', 'look', 'Appearance', '⌘⇧A'), b('sounds', 'sound', 'Sound', '⌘⇧S'), b('room', 'clock', 'Timer and pet', '⌘⇧D'), b('outline', 'list', 'Outline', '⌘⇧O')));
+  $('foot').replaceChildren(h('button.fb', { id: 'count', title: 'Outline and word target', onclick: () => openPanel('outline') }), h('span', { id: 'element' }), h('div.push'), h('span', { id: 'saved' }), h('button.fb', { id: 'clock', hidden: true, onclick: () => openPanel('room', true) }));
   $('empty').append(h('p', {}, 'Nothing is open.'), h('div.acts', {}, h('button.btn', { onclick: () => create() }, 'New note'), h('button.btn', { onclick: () => create(undefined, undefined, true) }, 'New screenplay')));
 }
 function chrome() {
   $('title').value = note ? stem(note) : ''; $('title').hidden = !note; document.title = note ? `${stem(note)} – Rāyu` : 'Rāyu'; for (const i of ['b-cards', 'b-read', 'count', 'saved', 'element']) $(i).hidden = !note;
   $('empty').hidden = !!note; $('editor').hidden = !note || reading || dealing; $('reader').hidden = !note || !reading; $('b-read').setAttribute('aria-pressed', reading); $('b-cards').setAttribute('aria-pressed', dealing); counts(); state(); element();
 }
-const words = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
+const words = (t) => { if (t === words.of) return words.n; const n = countWords(t); if (t.length > 2000) { words.of = t; words.n = n; } return n; }, countWords = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
 let pageStarts = null; const prefs_pages = () => pageStarts ? pageStarts.length + 1 : null;
 function counts() {
-  if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = words(ed.text), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';
+  if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = tally(words(ed.text)), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';
   if (pageStarts) where = `Page ${pageStarts.filter((p) => p <= sel.head).length + 1} of ${pageStarts.length + 1}`;
   const w = sel.empty ? (goal ? `${n(all)} of ${n(goal)} words` : `${n(all)} ${all === 1 ? 'word' : 'words'}`) : `${n(words(s.sliceDoc(sel.from, sel.to)))} of ${n(all)} words selected`;
   c.replaceChildren(...[where && h('span', {}, where), h('span', {}, w), goal && sel.empty && h('span.goal', {}, h('i', { style: `transform:scaleX(${Math.min(1, all / goal)})` }))].filter(Boolean));
 }
 function element() { const e = $('element'), k = note && ed.isScript && ed.view.state.field(kinds, false)?.[ed.view.state.doc.lineAt(ed.view.state.selection.main.head).number - 1]; e.textContent = k ? ELEMENTS[k] : ''; e.title = k ? 'Press Tab to change what this line is' : ''; }
-let laterTimer; const later = () => { clearTimeout(laterTimer); laterTimer = setTimeout(() => { paginate(); counts(); peekNow(); outline(); if (dealing) deck.refresh(); }, 180); };
-let still; function typing() { document.body.classList.add('typing'); clearTimeout(still); still = setTimeout(() => document.body.classList.remove('typing'), 5000); }
+let laterTimer, cost = 0; const later = () => { clearTimeout(laterTimer); laterTimer = setTimeout(() => { const t = performance.now(); refit(); paginate(); counts(); peekNow(); outline(); if (dealing) deck.refresh(); cost = performance.now() - t; }, Math.max(180, Math.min(1500, cost * 6))); }; // the longer the note, the longer the pause it waits for
+let quiet; function typing() { pet.typing(); document.body.classList.add('typing'); clearTimeout(quiet); quiet = setTimeout(() => document.body.classList.remove('typing'), 5000); }
 addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) document.body.classList.remove('typing'); });
 
 /* ── The page ────────────────────────────────────────────── */
-const MM = 96 / 25.4; let shape = {};
+const MM = 96 / 25.4; let shape = {}, gutter = 0; const numbersWide = () => document.querySelector('.cm-gutters')?.offsetWidth || 36, refit = () => { if (look().numbers && numbersWide() !== gutter) apply(); }; // line numbers widen at 10, 100, 1000
 /** Every measurement of the page, from the theme, the file and the window. */
 function measure() {
-  const l = look(), script = isScript(note), sheet = script || l.page !== 'none', wide = script ? PAPERS[prefs.scriptPage].w : l.page === 'custom' ? l.pw : PAPERS[l.page].w, room = $('desk').clientWidth - (sheet ? 28 : 0), z = sheet ? Math.max(.3, Math.min(l.zoom / 100, room > 0 ? room / (wide * MM) : 9)) : 1, px = (script ? 12 : l.size) * 96 / 72 * z, font = script ? fontCSS('courier') : fontCSS(l.font), lead = script ? 1 : l.lead, pen = document.createElement('canvas').getContext('2d'); pen.font = `${px}px ${font}`;
+  const l = look(), script = isScript(note), sheet = script || l.page !== 'none', wide = script ? PAPERS[prefs.scriptPage].w : l.page === 'custom' ? l.pw : PAPERS[l.page].w, room = $('desk').clientWidth - (sheet ? 28 : 0) - (gutter = l.numbers ? numbersWide() : 0), z = sheet ? Math.max(.3, Math.min(l.zoom / 100, room > 0 ? room / (wide * MM) : 9)) : 1, px = (script ? 12 : l.size) * 96 / 72 * z, font = script ? fontCSS('courier') : fontCSS(l.font), lead = script ? 1 : l.lead, pen = document.createElement('canvas').getContext('2d'); pen.font = `${px}px ${font}`;
   const abc = 'the quick brown fox jumps over a lazy dog and then rests ', ch = pen.measureText(abc).width / abc.length; let w, left, right, top, bottom, height;
   if (script) { const p = PAPERS[prefs.scriptPage]; w = p.w * MM * z; left = 38.1 * MM * z; right = w - left - ch * 60.5; top = bottom = 25.4 * MM * z; height = p.h * MM * z; }
   else if (sheet) { const p = l.page === 'custom' ? { w: l.pw, h: l.ph } : PAPERS[l.page]; w = p.w * MM * z; left = right = Math.min(l.margin, p.w * .4) * MM * z; top = bottom = l.margin * MM * z; height = p.h * MM * z; }
@@ -276,14 +287,14 @@ function apply() {
   document.querySelector('meta[name=color-scheme]').content = l.dark ? 'dark' : 'light';
   ed.typewriter = l.typewriter; ed.focus = l.focus; ed.motion = moving(); ed.view.dispatch({ effects: setFocus.of(l.focus) }); if (!(l.typewriter && l.carriage)) ed.view.dom.style.transform = '';
   if (ed.hideMarks === l.marks || ed.spellOn !== prefs.spell || ed.numbers !== l.numbers || ed.worn !== l.worn) { ed.hideMarks = !l.marks; ed.spellOn = prefs.spell; ed.numbers = l.numbers; ed.worn = l.worn; ed.reconfigure(); }
-  Object.assign(sound, { on: prefs.sound && !prefs.mute }); sound.volume(prefs.volume / 100); $('b-sounds').replaceChildren(icon(prefs.mute ? 'mute' : 'sound')); for (const p of ['look', 'sounds', 'outline']) $('b-' + p).setAttribute('aria-pressed', prefs.panel === p); $('b-sidebar').setAttribute('aria-pressed', prefs.side); root.classList.toggle('has-panel', !!prefs.panel);
-  forgetWidths(); requestAnimationFrame(() => { ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
+  Object.assign(sound, { on: prefs.sound && !prefs.mute }); sound.volume(prefs.volume / 100); $('b-sounds').replaceChildren(icon(prefs.mute ? 'mute' : 'sound')); for (const p of ['look', 'sounds', 'room', 'outline']) $('b-' + p).setAttribute('aria-pressed', prefs.panel === p); $('b-sidebar').setAttribute('aria-pressed', prefs.side); root.classList.toggle('has-panel', !!prefs.panel);
+  pet.tint(); forgetWidths(); requestAnimationFrame(() => { refit(); ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
 }
 /** Change one thing about how it looks. It stays with the theme it was changed on. */
 let pageTimer; function setLook(k, v) { (prefs.mods[prefs.theme] ||= {})[k] = v; if (themeOf(prefs.theme)[k] === v || (themeOf(prefs.theme)[k] === undefined && BASE[k] === v)) delete prefs.mods[prefs.theme][k]; apply(); keep(); clearTimeout(pageTimer); pageTimer = setTimeout(paginate, 120); }
 function wear(id) {
   const go = () => { prefs.theme = id; prefs[look(id).dark ? 'dusk' : 'day'] = id; if (prefs.follow && look(id).dark !== nightfall.matches) prefs.follow = false; apply(); paginate(); if (prefs.panel === 'look') pane(); };
-  keep(); if (document.startViewTransition && moving()) document.startViewTransition(go); else go();
+  keep(); if (document.startViewTransition && moving()) { const t = document.startViewTransition(go); for (const x of [t.ready, t.finished]) x.catch(() => {}); } else go(); // being interrupted is fine
 }
 function paginate() {
   if (!note) return; const m = shape; let b = null; if (m.script) b = pagesOf(ed.text, prefs.scriptPage).starts; else if (m.sheet) b = proseBreaks(ed.text, { font: m.font, px: m.px, lead: m.lead, width: m.w - m.left - m.right, height: m.height - m.top - m.bottom, indent: m.l.indent, blank: m.l.indent ? .5 : 1 });
@@ -343,7 +354,7 @@ async function rich() {
 }
 
 /* ── Scene cards ─────────────────────────────────────────── */
-const deck = cards({ get: () => ed.text, set: (t) => ed.patch(t), script: () => isScript(note), motion: moving, open: (pos) => { deal(false); ed.goto(ed.view.state.doc.lineAt(pos).to); }, add: () => { const script = isScript(note), { intro, scenes } = split(ed.text, script); ed.patch(join(intro, [...scenes.map((s) => s.raw), script ? 'INT. SOMEWHERE - DAY\n\n' : '## New scene\n\n'])); const p = split(ed.text, script).scenes.at(-1).from; deal(false); ed.goto(p + (script ? 5 : 3), 9); } });
+const deck = cards({ get: () => ed.text, set: (t) => ed.patch(t), script: () => isScript(note), motion: moving, open: (pos) => { deal(false); ed.goto(ed.view.state.doc.lineAt(pos).to); }, add: () => { const n = grown(ed.text, isScript(note)); ed.patch(n.text); deal(false); ed.goto(n.pos, n.len); } });
 $('desk').insertBefore(deck.el, $('empty'));
 function deal(on = !dealing) { if (!note) return; if (on && reading) reading = false; dealing = on; chrome(); on ? deck.show() : (deck.hide(), ed.view.requestMeasure(), ed.view.focus()); }
 
@@ -355,6 +366,7 @@ const size = (d) => shape.sheet ? setLook('zoom', Math.max(50, Math.min(250, loo
 const COMMANDS = {
   new: ['New note', '⌘N', () => create()], script: ['New screenplay', '⌘⌥N', () => create(undefined, undefined, true)], folder: ['New folder', '⌘⇧N', folder], palette: [null, '⌘K', () => palette()],
   look: ['Appearance', '⌘⇧A', () => openPanel('look', true)], sounds: ['Sound', '⌘⇧S', () => openPanel('sounds', true)], outline: ['Outline and word target', '⌘⇧O', () => openPanel('outline', true)], sidebar: ['Show or hide the library', '⌘\\', () => { prefs.side = !prefs.side; apply(); keep(); }],
+  room: ['Timer and pet', '⌘⇧D', () => openPanel('room', true)], timer: ['Start or pause the timer', '⌘⇧U', () => timer.toggle()], update: desktop && ['Check for updates', '', () => check(true)], skip: ['Skip to the next break or round', '', () => timer.skip()], lofi: ['Play or stop lo-fi', '⌘⇧J', () => lofi()],
   typewriter: ['Typewriter mode', '⌘⇧Y', () => { setLook('typewriter', !look().typewriter); if (prefs.panel === 'look') pane(); if (note && !reading) ed.view.focus(); }],
   focus: ['Change focus', '⌘D', inEditor(() => { setLook('focus', FLOW[look().focus]); if (prefs.panel === 'look') pane(); })],
   mute: ['Mute or unmute everything', '⌘⇧M', () => { prefs.mute = !prefs.mute; apply(); mix(); keep(); if (prefs.panel === 'sounds') pane(); }],
@@ -400,7 +412,7 @@ function palette() {
   const draw = async () => {
     const q = input.value.trim().toLowerCase(), t = ++turn, out = [], group = (name, a) => { if (a.length) out.push(h('h3', {}, name), ...a); }; id = 0;
     const rank = (a, f) => a.map((x) => [score(q, f(x)), x]).filter((x) => x[0]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
-    if (!q) { group('Recent', [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, 6).map(noteItem)); group('Commands', ['new', 'script', 'cards', 'typewriter', 'focus', 'look', 'sounds'].map((k) => cmd([k, COMMANDS[k]]))); }
+    if (!q) { group('Recent', [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, 6).map(noteItem)); group('Commands', ['new', 'script', 'cards', 'timer', 'lofi', 'typewriter', 'focus', 'look', 'sounds'].map((k) => cmd([k, COMMANDS[k]]))); }
     else { group('Notes', rank(notes, (e) => stem(e.path)).slice(0, 6).map(noteItem)); group('Commands', rank(all, (c) => c[1][0]).slice(0, 5).map(cmd)); }
     list.replaceChildren(...out); sel(0); if (!q) return;
     if (dirty) await save(); const hits = await store.search(input.value.trim()).catch(() => []); if (t !== turn) return; const keepAt = at, more = [];
@@ -418,8 +430,8 @@ let shelf = { keys: [], loops: [], pictures: [] }, installed = [];
 function openPanel(name, flip) { prefs.panel = flip && prefs.panel === name ? null : name; keep(); apply(); pane(); if (!prefs.panel && note && !reading && !dealing) ed.view.focus(); }
 function pane() {
   const el = $('panel'), p = prefs.panel; el.inert = !p; if (!p) return; const top = $('pane')?.scrollTop || 0, same = el.dataset.name === p; el.dataset.name = p;
-  const tabs = h('div.tabs', { role: 'tablist' }, [['look', 'Appearance'], ['sounds', 'Sound'], ['outline', 'Outline']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === p), onclick: () => openPanel(k) }, t)));
-  const body = h('div', { id: 'pane', role: 'tabpanel' }); el.replaceChildren(tabs, body); if (p === 'look') body.append(...appearance()); if (p === 'sounds') body.append(...sounds()); if (p === 'outline') outline(); if (same) body.scrollTop = top;
+  const tabs = h('div.tabs', { role: 'tablist' }, [['look', 'Appearance'], ['sounds', 'Sound'], ['room', 'Desk'], ['outline', 'Outline']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === p), onclick: () => openPanel(k) }, t)));
+  const body = h('div', { id: 'pane', role: 'tabpanel' }); el.replaceChildren(tabs, body); if (p === 'look') body.append(...appearance()); if (p === 'sounds') body.append(...sounds()); if (p === 'room') body.append(...room()); if (p === 'outline') outline(); if (same) body.scrollTop = top;
 }
 const group = (title, ...kids) => h('section', {}, title && h('h2', {}, title), kids);
 const row = (label, control, hint) => h('div.r', {}, h('span.l', {}, label, hint && h('small', {}, hint)), control);
@@ -458,12 +470,13 @@ function appearance() {
       row('Focus', segments('Focus', l.focus, FOCUS, (v) => setLook('focus', v))), toggle('Animation', prefs.motion, (v) => { prefs.motion = v; apply(); keep(); }), toggle('Check spelling', prefs.spell, (v) => { prefs.spell = v; apply(); keep(); })),
     group('Colours', h('div.colors', {}, color('paper', 'Paper'), color('ink', 'Ink'), color('accent', 'Accent'), color('desk', 'Behind')),
       row('Picture behind', h('span.acts', {}, l.picture && h('button.btn', { onclick: () => again('picture')('') }, 'Remove'), h('button.btn', { onclick: () => pickFiles('image/png,image/jpeg,image/webp', false, async ([f]) => { const n = await attempt('Couldn’t add the picture', async () => media().add('pictures', f.name, await load(f))); if (n) { shelf.pictures.push(n); again('picture')(n); } }) }, 'Choose'))), l.picture && row('Fade the picture', slider('Fade the picture', l.dim, (v) => setLook('dim', v)))),
+    desktop && group(`Rāyu ${store.version}`, toggle('Look for updates', prefs.updates, (v) => { prefs.updates = v; keep(); if (v) check(); }, 'Asks GitHub once a day'), h('div.acts', {}, h('button.btn', { onclick: () => check(true) }, 'Check now'))),
   ].flat(Infinity).filter(Boolean);
 }
 
 /* What's playing. Muting keeps the mix; turning a sound to zero takes it out. */
 let mixing = Promise.resolve();
-function mix() { const m = prefs.mute ? {} : { ...prefs.noise }; mixing = mixing.then(async () => { const bad = await sound.noise(m); if (bad) { delete prefs.noise[bad[0]]; keep(); toast(`Couldn’t play “${bad[0].replace(/^file:/, '')}”. ${bad[1].message}.`); if (prefs.panel === 'sounds') pane(); } }); return mixing; }
+function mix() { const m = prefs.mute ? {} : { ...prefs.noise }; if (!prefs.mute && musical()) m[prefs.music.station] = prefs.music.volume; mixing = mixing.then(async () => { const bad = await sound.noise(m); if (bad) { if (MUSIC[bad[0]]) prefs.music.on = false; else delete prefs.noise[bad[0]]; keep(); toast(`Couldn’t play “${bad[0].replace(/^file:/, '')}”. ${bad[1].message}.`); if (prefs.panel === 'sounds') pane(); } }); return mixing; }
 const taste = (k) => [0, 105, 200, 330].forEach((t, i) => setTimeout(() => { if (prefs.mute) return; sound.strike(i === 3 ? 'space' : 'key', 'wqe '[i], 1, k); if (k !== 'typewriter') setTimeout(() => sound.strike('up', '', 1, k), 55); }, t));
 async function useBoard(k) { const ok = await attempt('Couldn’t use those sounds', async () => { await sound.use(k); return true; }); if (!ok) return; prefs.board = k; prefs.sound = true; apply(); keep(); taste(k); pane(); }
 function sounds() {
@@ -472,10 +485,64 @@ function sounds() {
   const noise = (id, name, own) => { const v = prefs.noise[id] || 0, r = h('div.noise' + (v ? '.on' : ''), {}, h('button.play', { 'aria-pressed': String(!!v), 'aria-label': `${name}`, onclick: () => { const on = !(prefs.noise[id] > 0); on ? prefs.noise[id] = 35 : delete prefs.noise[id]; keep(); r.classList.toggle('on', on); r.querySelector('.play').setAttribute('aria-pressed', on); const s = r.querySelector('input'); s.value = on ? 35 : 0; s.style.setProperty('--v', s.value + '%'); mix(); } }, h('i'), h('span', {}, name)), slider(`${name} volume`, v, (n) => { n ? prefs.noise[id] = n : delete prefs.noise[id]; r.classList.toggle('on', !!n); r.querySelector('.play').setAttribute('aria-pressed', !!n); mix(); keep(); }), own && h('button.x', { 'aria-label': `Remove ${name}`, title: 'Remove', onclick: async () => { delete prefs.noise[id]; keep(); await mix(); await attempt('Couldn’t remove it', () => media().remove('loops', id.slice(5))); shelf.loops = shelf.loops.filter((x) => 'file:' + x !== id); pane(); } }, icon('close', 13))); return r; };
   const AUDIO = 'audio/*,.wav,.mp3,.flac,.ogg,.m4a';
   return [prefs.mute && h('div.acts', {}, h('p.say', {}, 'Everything is muted.'), h('button.btn', { onclick: () => run('mute') }, 'Unmute')),
+    group('Lo-fi', h('div.picks', { role: 'radiogroup', 'aria-label': 'Lo-fi' }, Object.entries(MUSIC).map(([k, [n, what]]) => h('div.pick', {}, h('button', { role: 'radio', 'aria-checked': String(musical() && prefs.music.station === k), title: what, onclick: () => lofi(k) }, n, h('small', {}, what)))), h('div.pick', {}, h('button', { role: 'radio', 'aria-checked': String(!musical()), onclick: () => musical() && lofi() }, 'No music'))), row('Volume', slider('Lo-fi volume', prefs.music.volume, (v) => { prefs.music.volume = v; keep(); mix(); })), h('p.say', {}, 'Played live by Rāyu, so it never loops and works offline.')),
     group('Keys', h('div.picks', { role: 'radiogroup', 'aria-label': 'Key sounds' }, Object.entries(BOARDS).map(([k, n]) => board(k, n)), shelf.keys.map((k) => board(k, k, true)), off), row('Volume', slider('Key volume', prefs.volume, (v) => { prefs.volume = v; apply(); keep(); }, () => prefs.sound && !prefs.mute && sound.strike('key'))), toggle('Bell near the end of a line', prefs.bell, (v) => { prefs.bell = v; keep(); if (v) sound.bell(); }),
       h('div.acts', {}, h('button.btn', { onclick: () => pickFiles(AUDIO, true, async (files) => { const pack = stem(files[0].name).replace(/\.\w+$/, '').replace(/[\s_-]*(key|press|space|enter|return|back(space)?|delete|up|down|\d+)+$/i, '').trim() || 'My keys'; const ok = await attempt('Couldn’t add those sounds', async () => { let p; for (const f of files) p = await media().add('keys', f.name, await load(f), pack); return p; }); if (ok) { if (!shelf.keys.includes(ok)) shelf.keys.push(ok); sound.pack = null; useBoard(ok); } }) }, 'Add key sounds')), h('p.say', {}, 'Choose several recordings at once and they’ll take turns. Put space, return or delete in a file’s name to use it for that key.')),
     group('Background', Object.entries(NOISES).map(([k, n]) => noise(k, n)), shelf.loops.map((n) => noise('file:' + n, n.replace(/\.\w+$/, ''), true)), h('div.acts', {}, h('button.btn', { onclick: () => pickFiles(AUDIO, true, async (files) => { for (const f of files) { const n = await attempt(`Couldn’t add “${f.name}”`, async () => media().add('loops', f.name, await load(f))); if (n) { if (!shelf.loops.includes(n)) shelf.loops.push(n); prefs.noise['file:' + n] = 35; } } keep(); mix(); pane(); }) }, 'Add a sound'), Object.keys(prefs.noise).length > 0 && h('button.btn', { onclick: () => { const was = prefs.noise; prefs.noise = {}; keep(); mix(); pane(); toast('Background stopped', 'Undo', () => { prefs.noise = was; keep(); mix(); pane(); }); } }, 'Stop all')), h('p.say', {}, 'Mix as many as you like. Your own files loop without a gap.')),
   ].flat().filter(Boolean);
+}
+
+/** Lo-fi. When it's tied to the timer, it plays while you focus and rests when you do. */
+let hushed = false; const tied = () => prefs.timer.music && timer.started, musical = () => tied() ? timer.running && timer.phase === 'focus' && !hushed : prefs.music.on;
+function lofi(k) { const on = k ? true : !musical(); if (k) prefs.music.station = k; if (tied()) { if (on && !(timer.running && timer.phase === 'focus')) prefs.timer.music = false; hushed = !on; } prefs.music.on = on; if (on && prefs.mute) prefs.mute = false; if (on && !prefs.music.volume) prefs.music.volume = 45; keep(); apply(); mix(); if (prefs.panel === 'sounds' || prefs.panel === 'room') pane(); }
+
+/* ── Desk: a timer, and company ──────────────────────────── */
+const count = { note: null, all: 0, n: 0 }; function tally(all) { if (count.note === note) count.n += all - count.all; count.note = note; count.all = all; return all; }
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`, today = () => { const d = new Date().toDateString(); if (prefs.made.day !== d) prefs.made = { day: d, rounds: 0, words: 0 }; return prefs.made; };
+const timer = new Timer(prefs.timer, {
+  tick: tock, change(why) {
+    if (why === 'start' && timer.phase === 'focus' && timer.now === timer.length) { count.n = 0; hushed = false; } sound.quiet('alarm', { ms: timer.running ? timer.now : 0 }); if (why !== 'pause') pet.rest(timer.running && timer.phase !== 'focus'); tock(); mix(); if (prefs.panel === 'room' || prefs.panel === 'sounds') pane();
+  },
+  turn(was, is, finished, going) {
+    if (!finished) return; if (prefs.timer.chime && !prefs.mute) sound.chime(was === 'focus'); const go = going ? [] : [is === 'focus' ? 'Start writing' : 'Start the break', () => timer.start()];
+    if (was === 'focus') { const n = Math.max(0, count.n), m = today(); m.rounds++; m.words += n; keep(); toast(`${is === 'long' ? 'Take a long break.' : 'Take a break.'}${n ? ` You wrote ${plural(n, 'word')}.` : ''}`, ...go); } else toast('Break’s over.', ...go);
+  },
+});
+function tock() {
+  const on = timer.started, t = clock(timer.now), c = $('clock'); c.hidden = !on; if (on) { c.classList.toggle('off', !timer.running); c.replaceChildren(h('span', {}, timer.running ? PHASES[timer.phase] : 'Paused'), h('b', {}, t)); c.setAttribute('aria-label', `${PHASES[timer.phase]}, ${t} left`); } const big = $('t-time'); if (big) { big.textContent = t; $('t-run').style.transform = `scaleX(${1 - timer.now / timer.length})`; }
+}
+const pet = new Pet($('pet'), {
+  room: () => { const w = $('desk').clientWidth, edge = dealing || ed.typewriter ? w - 190 : (w + (shape.w || 0)) / 2 - (shape.right || 0) + 14; return [Math.max(20, Math.min(edge, w - 120)), w - 16]; },
+  css: (k) => { const l = look(); return k === 'accent' ? l.accent : shape.sheet || l.picture ? l.desk : l.paper; }, moving,
+  says: (name, x) => { const t = $('pet').querySelector('.tag') || $('pet').appendChild(h('span.tag')); t.textContent = name; t.style.left = x + 'px'; t.getAnimations().forEach((a) => a.cancel()); t.animate([{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration: 2200 }); },
+});
+const adopt = () => pet.wear(prefs.pet.kind, prefs.pet.coat, prefs.pet.name);
+function room() {
+  const T = prefs.timer, m = today(), len = (k, label, max) => row(label, number(label, T[k], 1, max, 1, 'min', (v) => { T[k] = v; keep(); tock(); }));
+  const rounds = h('span.rounds', { 'aria-label': `Round ${timer.done % T.every + 1} of ${T.every}`, role: 'img' }, Array.from({ length: T.every }, (_, i) => h('i' + (i < timer.done ? '.done' : ''))));
+  const card = (k, name) => { const c = h('canvas', { width: 168, height: 108, 'aria-hidden': 'true' }); if (PETS[k]) { const g = c.getContext('2d'), z = k === 'sparrow' ? 2.5 : 1.7; g.setTransform(z, 0, 0, z, k === 'sparrow' ? 78 : k === 'dog' ? 72 : 68, 95); draw(g, k, still(k, 'sit'), colours(prefs.pet.coat, (q) => q === 'accent' ? look().accent : look().paper)); } return h('button.petc', { role: 'radio', 'aria-checked': String(prefs.pet.kind === k), onclick: () => { prefs.pet.kind = k; keep(); adopt(); pane(); } }, c, h('span', {}, name)); };
+  const swatch = (k, name) => h('button.coat', { role: 'radio', 'aria-checked': String(prefs.pet.coat === k), 'aria-label': name, title: name, style: `--c:${colours(k, () => look().paper).coat}`, onclick: () => { prefs.pet.coat = k; keep(); adopt(); pane(); } });
+  return [
+    h('section.time', {}, h('div.t-top', {}, h('h2', {}, PHASES[timer.phase]), rounds), h('div', { id: 't-time', role: 'timer' }, clock(timer.now)), h('div.t-bar', {}, h('i', { id: 't-run', style: `transform:scaleX(${1 - timer.now / timer.length})` })),
+      h('div.acts', {}, h('button.btn.main', { onclick: () => timer.toggle() }, timer.running ? 'Pause' : timer.started ? 'Carry on' : timer.phase === 'focus' ? 'Start writing' : 'Start the break'), h('button.btn', { onclick: () => timer.skip() }, timer.phase === 'focus' ? 'Skip to break' : 'Skip the break'), (timer.started || timer.done > 0 || timer.phase !== 'focus') && h('button.btn', { onclick: () => timer.reset() }, 'Reset')),
+      m.rounds > 0 && h('p.say', {}, `Today: ${plural(m.rounds, 'round')}${m.words ? `, ${plural(m.words, 'word')}` : ''}.`)),
+    group('Timing', len('focus', 'Writing', 180), len('short', 'Break', 60), len('long', 'Long break', 120), row('Long break after', number('Rounds before a long break', T.every, 2, 8, 1, 'rounds', (v) => { T.every = v; keep(); pane(); })), toggle('Move on by itself', T.auto, (v) => { T.auto = v; keep(); }, 'Starts the next break or round for you'), toggle('Chime', T.chime, (v) => { T.chime = v; keep(); if (v) sound.chime(false); }), toggle('Lo-fi while you write', T.music, (v) => { T.music = v; hushed = false; keep(); mix(); }, 'Stops for breaks')),
+    group('Pet', h('div.pets', { role: 'radiogroup', 'aria-label': 'Pet' }, card('none', 'None'), Object.entries(PETS).map(([k, n]) => card(k, n))), prefs.pet.kind !== 'none' && [row('Colour', h('span.coats', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COATS).map(([k, n]) => swatch(k, n)))), row('Name', h('input.text', { value: prefs.pet.name, maxLength: 24, 'aria-label': 'Pet’s name', placeholder: 'No name yet', onchange: (e) => { prefs.pet.name = e.target.value.trim(); keep(); adopt(); } }))], h('p.say', {}, prefs.pet.kind === 'none' ? 'Some company at the foot of the page. It keeps still while you type.' : 'It keeps still while you type, wanders on breaks, and sleeps if you’re away. Click it to say hello.')),
+  ].flat(Infinity).filter(Boolean);
+}
+
+/* ── Updates ─────────────────────────────────────────────── */
+let checking = false;
+/** Ask if there's a newer version. `asked` means a person pressed the button, so they always get an answer. */
+async function check(asked) {
+  if (!desktop || checking || (!asked && (!prefs.updates || Math.abs(Date.now() - prefs.asked) < 864e5))) return; checking = true;
+  try { const o = await fresh.look(store.version, store.platform); prefs.asked = Date.now(); prefs.offer = o || {}; if (asked) prefs.later = ''; keep(); notice(); if (asked && !o) toast(`Rāyu ${store.version} is the newest version`); else if (o && (asked ? !prefs.side : !prefs.side && prefs.later !== o.v)) toast(`Rāyu ${o.v} is out`, 'Download', fetchIt); }
+  catch { if (asked) toast('Couldn’t check for updates. Try again when you’re online.'); } finally { checking = false; }
+}
+const fetchIt = async () => { if (await attempt('Couldn’t open your browser', async () => { await store.openExternal(prefs.offer.url); return true; })) toast('Downloading in your browser. Quit Rāyu before you install it.'); };
+function notice() {
+  const o = prefs.offer, el = $('update'); el.hidden = !desktop || !fresh.valid(o, store.version) || prefs.later === o.v; if (el.hidden) return el.replaceChildren();
+  el.replaceChildren(h('span', {}, h('b', {}, `Rāyu ${o.v} is out`), h('button.what', { onclick: () => store.openExternal(fresh.notes(o.v)) }, 'What’s new')), h('button.btn.main', { onclick: fetchIt }, 'Download'), h('button.x', { 'aria-label': 'Not now', title: 'Not now', onclick: () => { prefs.later = o.v; keep(); notice(); } }, icon('close', 13)));
 }
 
 /* ── Start ───────────────────────────────────────────────── */
@@ -488,14 +555,15 @@ async function start() {
   $('app').classList.remove('waiting'); $('lib').textContent = lib.name; await attempt('Couldn’t read your library', refresh);
   const notes = entries.filter((e) => e.type === 'note'), p = notes.find((e) => e.path === prefs.last) || [...notes].sort((a, b) => b.mtime - a.mtime)[0]; p ? await open(p.path) : chrome();
 }
-store.on('command', run); if (desktop) addEventListener('resize', () => root.classList.toggle('full', innerHeight >= screen.height));
+store.on('command', run); store.on('alarm', () => timer.ring()); if (desktop) addEventListener('resize', () => root.classList.toggle('full', innerHeight >= screen.height));
 store.on('changed', async () => { if (!lib) return; await refresh(); if (note && !saving && !entries.some((e) => e.path === note)) { if (!dirty) { const gone = stem(note); shut(); toast(`“${gone}” was moved or deleted by another app`); } } else if (!saving && !dirty) await resync(); });
 store.on('flush', async () => { if (note) prefs.pos[note] = ed.view.state.selection.main.head; keepNow(); await save(); store.flushed(); });
 addEventListener('pagehide', () => { if (note) prefs.pos[note] = ed.view.state.selection.main.head; keepNow(); if (!desktop) save(); });
 addEventListener('blur', () => dirty && save()); nightfall.addEventListener('change', () => { if (prefs.follow) { apply(); paginate(); } });
-frame(); sidebar(); apply(); chrome(); pane();
+frame(); sidebar(); apply(); adopt(); chrome(); pane();
 new ResizeObserver(() => { apply(); clearTimeout(pageTimer); pageTimer = setTimeout(paginate, 120); }).observe($('desk'));
 (async () => {
   await Promise.all(Object.values(FONTS).map((f) => document.fonts.load(`18px ${f.css}`).catch(() => {}))); lib = await store.info(); lib ? await start() : firstRun(await store.suggested().catch(() => null)); apply(); paginate(); root.dataset.ready = '1';
   shelf = await media().shelf().catch(() => shelf); if (BOARDS[prefs.board] || shelf.keys.includes(prefs.board)) await sound.use(prefs.board).catch(() => {}); else prefs.board = 'typewriter'; mix(); installed = await store.fonts().catch(() => []); if (prefs.panel) pane();
+  if (returning && prefs.seen < 5 && lib) toast('New: a writing timer, lo-fi and pets', 'Show me', () => openPanel('room')); prefs.seen = 5; keep(); notice(); setTimeout(check, 4000); setInterval(check, 36e5);
 })();

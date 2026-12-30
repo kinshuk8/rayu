@@ -9,6 +9,13 @@ export function split(text, script) {
 const tidy = (s) => s.replace(/\s*$/, '\n');
 export const join = (intro, raws) => [intro.trim() ? tidy(intro) : '', ...raws.map(tidy)].filter(Boolean).join('\n');
 
+/** Add an empty scene at the end. A code block, comment or note left open would swallow it, so close that first. */
+export function grown(text, script) {
+  const { intro, scenes } = split(text, script), head = script ? 'INT. SOMEWHERE - DAY\n\n' : '## New scene\n\n';
+  for (const shut of ['', '```\n', '*/\n', ']]\n', '-->\n']) { const t = join(intro, [...scenes.map((s) => s.raw), shut + '\n' + head].map((x) => x.replace(/^\n(?=\S)/, ''))), now = split(t, script).scenes; if (now.length > scenes.length) return { text: t, pos: now.at(-1).from + (script ? 5 : 3), len: 9 }; }
+  const t = join(intro, [...scenes.map((s) => s.raw), head]); return { text: t, pos: t.length, len: 0 };
+}
+
 export function cards({ get, set, script, open, add, motion }) {
   const grid = h('div.grid', { role: 'list' }), el = h('section', { id: 'cards', 'aria-label': 'Scene cards', hidden: true }, grid); let data, order = [], drag = null;
   /** Move things in the DOM, then let each one slide from where it was. */

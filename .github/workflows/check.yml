@@ -1,19 +1,18 @@
-name: Look at the Mac app
+name: Does an old copy find the new release
 on: { push: { branches: [installer-check] } }
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 jobs:
   look:
     runs-on: macos-15-intel
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npx tauri build --bundles app --config '{"version":"0.4.9"}'
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cd /tmp; gh run download 52824963166 -R kinshuk8/rayu -n Rayu-Mac.dmg; hdiutil attach Rayu-Mac.dmg -nobrowse >/dev/null; ditto "/Volumes/Rāyu/Rāyu.app" "/Applications/Rāyu.app"
-          defaults read "/Applications/Rāyu.app/Contents/Info.plist" CFBundleShortVersionString | sed 's/^/VERSION /'
-          mkdir -p notes "$HOME/Library/Application Support/app.rayu.writer"; printf '# The river\n\n' > "notes/The river.md"; echo '{"library":"/tmp/notes"}' > "$HOME/Library/Application Support/app.rayu.writer/rayu.json"
+          for i in $(seq 1 60); do n=$(gh api repos/kinshuk8/rayu/releases/latest --jq '[.assets[]|select(.state=="uploaded")]|length'); [ "$n" -ge 2 ] && break; sleep 20; done; echo "FILES $n"
+          cd /tmp; ditto "$GITHUB_WORKSPACE"/target/release/bundle/macos/*.app "/Applications/Rāyu.app"; mkdir -p notes "$HOME/Library/Application Support/app.rayu.writer"; printf '# The river\n\n' > "notes/The river.md"; echo '{"library":"/tmp/notes"}' > "$HOME/Library/Application Support/app.rayu.writer/rayu.json"
           pic() { screencapture -x $1.png; sips -Z 1500 -s format jpeg -s formatOptions 60 $1.png --out $1.jpg >/dev/null; echo "PIC-$1-BEGIN"; base64 -b 180 -i $1.jpg; echo "PIC-$1-END"; }
-          key() { osascript -e "tell application \"System Events\" to $1" 2>&1 | sed 's/^/KEYS /'; sleep 1; }
-          open "/Applications/Rāyu.app"; sleep 12; key 'keystroke "d" using {command down, shift down}'; sleep 1; pic one 2>/dev/null
-          key 'keystroke "u" using {command down, shift down}'; key 'keystroke "j" using {command down, shift down}'
-          osascript -e 'tell application "System Events" to tell process "rayu" to get {position, size} of window 1' 2>&1 | sed 's/^/WIN /'
-          sleep 3; ps -Ao %cpu,comm | grep -i "rayu\|WebKit" | sed 's/^/CPU /'; pic two 2>/dev/null
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i rayu | sed 's/^/CRASH /' || true
+          open "/Applications/Rāyu.app"; sleep 22; pic one 2>/dev/null
+          osascript -e 'tell application "System Events" to tell process "rayu" to click menu item "Check for Updates…" of menu 1 of menu bar item 2 of menu bar 1' 2>&1 | sed 's/^/MENU /'; sleep 4; pic two 2>/dev/null

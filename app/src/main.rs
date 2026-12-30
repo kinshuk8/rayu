@@ -4,9 +4,9 @@ mod sound;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use media::{Media, Shelf};
-use rayu_core::{ambience::NOISES, library::{Entry, Hit, Library, Note, Preview, Renamed, Res, Saved}, mixer::{Cmd, Noise}, synth::{Part, BOARDS}};
+use rayu_core::{ambience::NOISES, lofi::MUSIC, library::{Entry, Hit, Library, Note, Preview, Renamed, Res, Saved}, mixer::{Cmd, Noise}, synth::{Part, BOARDS}};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::{Path, PathBuf}, collections::HashSet, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}, time::Duration};
+use std::{fs, path::{Path, PathBuf}, collections::HashSet, sync::{atomic::{AtomicBool, AtomicU64, Ordering}, mpsc, Arc, Mutex}, time::Duration};
 use tauri::{command, ipc::{InvokeBody, Request}, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -17,7 +17,7 @@ struct Config { library: Option<PathBuf> }
 #[derive(Serialize)]
 struct Info { root: String, name: String }
 
-struct App { lib: Mutex<Option<Arc<Library>>>, watcher: Mutex<Option<RecommendedWatcher>>, sound: sound::Sound, media: Media, playing: Mutex<HashSet<String>>, leaving: AtomicBool }
+struct App { lib: Mutex<Option<Arc<Library>>>, watcher: Mutex<Option<RecommendedWatcher>>, sound: sound::Sound, media: Media, playing: Mutex<HashSet<String>>, leaving: AtomicBool, alarm: AtomicU64 }
 impl App { fn lib(&self) -> Res<Arc<Library>> { self.lib.lock().unwrap().clone().ok_or_else(|| "No library is open".into()) } }
 type S<'a> = State<'a, App>;
 
@@ -94,8 +94,14 @@ fn starter(app: &AppHandle) -> Res<PathBuf> { let p = app.path(); p.document_dir
 #[command(async)] fn noise(st: S, name: String, own: bool, volume: f32) -> Res<()> {
     let id = format!("{}{name}", if own { "file:" } else { "" }); let mut on = st.playing.lock().unwrap();
     if volume <= 0.0 { on.remove(&id); st.sound.send(Cmd::Layer(id, None, 0.0)); return Ok(()); }
-    let src = if on.contains(&id) { None } else { Some(if own { Noise::File(Arc::new(st.media.clip(&name)?)) } else { Noise::Made(NOISES.iter().position(|n| *n == name).ok_or("Unknown noise")?) }) };
+    let src = if on.contains(&id) { None } else { Some(if own { Noise::File(Arc::new(st.media.clip(&name)?)) } else { NOISES.iter().position(|n| *n == name).map(Noise::Made).or_else(|| MUSIC.iter().position(|n| *n == name).map(Noise::Music)).ok_or("Unknown sound")? }) };
     on.insert(id.clone()); st.sound.send(Cmd::Layer(id, src, volume)); Ok(())
+}
+#[command] fn chime(st: S, rest: bool) { st.sound.send(Cmd::Chime(rest)); }
+/// Tell the page when the time is up. A hidden page's own clock can run late, so this one is kept here. Zero cancels it.
+#[command] fn alarm(app: AppHandle, st: S, ms: u64) {
+    let mine = st.alarm.fetch_add(1, Ordering::SeqCst) + 1; if ms == 0 { return; }
+    std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(ms)); if app.state::<App>().alarm.load(Ordering::SeqCst) != mine { return; } let _ = app.emit("alarm", ()); if let Some(w) = app.get_webview_window("main") { if !w.is_focused().unwrap_or(true) { let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational)); } } });
 }
 #[command(async)] fn shelf(st: S) -> Shelf { st.media.shelf() }
 #[command(async)] fn media_add(st: S, req: Request<'_>) -> Res<String> {
@@ -118,11 +124,11 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
     let sub = |name: &str, items: &[(&str, &str, &str)]| -> tauri::Result<Submenu<tauri::Wry>> { let s = Submenu::new(app, name, true)?; for (id, label, key) in items { if id.is_empty() { s.append(&P::separator(app)?)?; } else { s.append(&MenuItem::with_id(app, *id, *label, true, (!key.is_empty()).then_some(*key))?)?; } } Ok(s) };
     let line = ("", "", "");
-    let main = Submenu::with_items(app, "Rāyu", true, &[&P::about(app, None, None)?, &P::separator(app)?, &MenuItem::with_id(app, "look", "Settings…", true, Some("Cmd+,"))?, &P::separator(app)?, &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &P::separator(app)?, &MenuItem::with_id(app, "quit", "Quit Rāyu", true, Some("Cmd+Q"))?])?;
+    let main = Submenu::with_items(app, "Rāyu", true, &[&P::about(app, None, None)?, &MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?, &P::separator(app)?, &MenuItem::with_id(app, "look", "Settings…", true, Some("Cmd+,"))?, &P::separator(app)?, &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &P::separator(app)?, &MenuItem::with_id(app, "quit", "Quit Rāyu", true, Some("Cmd+Q"))?])?;
     let file = sub("File", &[("new", "New Note", "Cmd+N"), ("script", "New Screenplay", "Cmd+Alt+N"), ("folder", "New Folder", "Cmd+Shift+N"), ("palette", "Find or Run Anything…", "Cmd+K"), line, ("library", "Change Library Folder…", ""), ("reveal", "Show in Finder", ""), line, ("pdf", "Export as PDF…", "Cmd+Shift+E"), ("fdx", "Export for Final Draft…", ""), ("html", "Export as Web Page…", ""), ("rich", "Copy as Rich Text", "Cmd+Shift+C"), ("print", "Print…", "Cmd+P"), line, ("trash", "Move to Trash", "")])?;
     let edit = Submenu::with_items(app, "Edit", true, &[&MenuItem::with_id(app, "undo", "Undo", true, Some("Cmd+Z"))?, &MenuItem::with_id(app, "redo", "Redo", true, Some("Cmd+Shift+Z"))?, &P::separator(app)?, &P::cut(app, None)?, &P::copy(app, None)?, &P::paste(app, None)?, &P::select_all(app, None)?, &P::separator(app)?, &MenuItem::with_id(app, "find", "Find in Page", true, Some("Cmd+F"))?])?;
     let format = sub("Format", &[("bold", "Bold", "Cmd+B"), ("italic", "Italic", "Cmd+I"), ("strike", "Strikethrough", "Cmd+Shift+X"), ("code", "Code", "Cmd+Shift+K"), ("link", "Link", "Cmd+Shift+L"), line, ("h1", "Heading 1", "Cmd+1"), ("h2", "Heading 2", "Cmd+2"), ("h3", "Heading 3", "Cmd+3"), ("h0", "Body Text", "Cmd+0"), line, ("task", "Task", "Cmd+Shift+T")])?;
-    let view = sub("View", &[("sidebar", "Library", "Cmd+\\"), ("cards", "Scene Cards", "Cmd+Shift+P"), ("read", "Read", "Cmd+E"), line, ("look", "Appearance", "Cmd+Shift+A"), ("sounds", "Sound", "Cmd+Shift+S"), ("outline", "Outline", "Cmd+Shift+O"), line, ("focus", "Focus", "Cmd+D"), ("typewriter", "Typewriter Mode", "Cmd+Shift+Y"), ("mute", "Mute", "Cmd+Shift+M"), line, ("bigger", "Bigger Text", "Cmd+="), ("smaller", "Smaller Text", "Cmd+-")])?;
+    let view = sub("View", &[("sidebar", "Library", "Cmd+\\"), ("cards", "Scene Cards", "Cmd+Shift+P"), ("read", "Read", "Cmd+E"), line, ("look", "Appearance", "Cmd+Shift+A"), ("sounds", "Sound", "Cmd+Shift+S"), ("room", "Timer and Pet", "Cmd+Shift+D"), ("outline", "Outline", "Cmd+Shift+O"), line, ("timer", "Start or Pause Timer", "Cmd+Shift+U"), ("lofi", "Play or Stop Lo-fi", "Cmd+Shift+J"), line, ("focus", "Focus", "Cmd+D"), ("typewriter", "Typewriter Mode", "Cmd+Shift+Y"), ("mute", "Mute", "Cmd+Shift+M"), line, ("bigger", "Bigger Text", "Cmd+="), ("smaller", "Smaller Text", "Cmd+-")])?;
     view.append(&P::separator(app)?)?; view.append(&P::fullscreen(app, None)?)?;
     let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::maximize(app, None)?, &P::separator(app)?, &P::close_window(app, None)?])?;
     app.set_menu(Menu::with_items(app, &[&main, &file, &edit, &format, &view, &window])?)?;
@@ -148,16 +154,16 @@ fn main() {
         // Pictures, and only pictures: lib:// from the library, media:// from the ones people added.
         .register_asynchronous_uri_scheme_protocol("lib", |ctx, req, res| serve(ctx.app_handle(), req, res, |a, p| a.lib()?.image(p)))
         .register_asynchronous_uri_scheme_protocol("media", |ctx, req, res| serve(ctx.app_handle(), req, res, |a, p| a.media.picture(p)))
-        .invoke_handler(tauri::generate_handler![info, suggested, start_default, choose, list, previews, read, write, create, mkdir, rename, relocate, search, backlinks, trash_item, reveal, open_external, save_image, export, print, flushed, strike, bell, key_volume, key_pack, noise, shelf, media_add, media_remove, fonts])
+        .invoke_handler(tauri::generate_handler![info, suggested, start_default, choose, list, previews, read, write, create, mkdir, rename, relocate, search, backlinks, trash_item, reveal, open_external, save_image, export, print, flushed, strike, bell, key_volume, key_pack, noise, chime, alarm, shelf, media_add, media_remove, fonts])
         .setup(|app| {
             let h = app.handle();
             move_in(h);
-            app.manage(App { lib: Default::default(), watcher: Default::default(), sound: sound::Sound::start(), media: Media { root: app.path().app_data_dir()?.join("media") }, playing: Default::default(), leaving: AtomicBool::new(false) });
+            app.manage(App { lib: Default::default(), watcher: Default::default(), sound: sound::Sound::start(), media: Media { root: app.path().app_data_dir()?.join("media") }, playing: Default::default(), leaving: AtomicBool::new(false), alarm: AtomicU64::new(0) });
             if let Some(root) = config_file(h).ok().and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice::<Config>(&b).ok()).and_then(|c| c.library) { if root.is_dir() { let _ = open_library(h, &root); } }
             #[cfg(target_os = "macos")] menu(h)?;
             let os = if cfg!(target_os = "macos") { "darwin" } else if cfg!(windows) { "windows" } else { "linux" };
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title("Rāyu").inner_size(1360.0, 880.0).min_inner_size(620.0, 480.0)
-                .background_color(tauri::window::Color(128, 128, 128, 255)).initialization_script(format!("window.RAYU_OS='{os}'"))
+                .background_color(tauri::window::Color(128, 128, 128, 255)).initialization_script(format!("window.RAYU_OS='{os}';window.RAYU_VERSION='{}'", app.package_info().version))
                 .disable_drag_drop_handler() // the page handles dropped images and dragged cards itself
                 .on_navigation(|u| matches!(u.scheme(), "tauri" | "about") || u.host_str() == Some("tauri.localhost"));
             #[cfg(target_os = "macos")] let w = w.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(18.0, 24.0));

@@ -103,6 +103,13 @@ pub fn render(board: &str, part: Part, variant: usize, sr: f32) -> Option<Vec<f3
 /// The margin bell.
 pub fn bell(sr: f32) -> Vec<f32> { let mut k = Take::new(sr, 1.1, 3); k.bell(0.0, 1.0); k.done(0.4) }
 
+/// The timer's chime: two notes up when it's time to write, three down when it's time to stop.
+pub fn chime(rest: bool, sr: f32) -> Vec<f32> {
+    let mut k = Take::new(sr, 3.2, 5); let notes: &[f32] = if rest { &[784.0, 587.3, 440.0] } else { &[440.0, 659.3] };
+    for (i, f) in notes.iter().enumerate() { let at = i as f32 * 0.24; k.mode(at, *f, 0.6, 0.75).mode(at, f * 2.76, 0.13, 0.28).mode(at, f * 5.4, 0.05, 0.1).mode(at, f * 1.003, 0.22, 0.95); }
+    k.done(0.5)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
