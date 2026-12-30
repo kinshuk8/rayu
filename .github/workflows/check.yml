@@ -3,7 +3,7 @@ on: { push: { branches: [installer-check] } }
 permissions: { contents: read }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     steps:
       - run: |
@@ -11,7 +11,12 @@ jobs:
           hdiutil attach /tmp/r.dmg -nobrowse >/dev/null; ditto "/Volumes/Rāyu/Rāyu.app" "/Applications/Rāyu.app"
           codesign --verify --deep --strict "/Applications/Rāyu.app" && echo SIGNOK
           pic() { screencapture -x /tmp/$1.png; sips -Z 1300 -s format jpeg -s formatOptions 60 /tmp/$1.png --out /tmp/$1.jpg >/dev/null; echo "PIC-$1-BEGIN"; base64 -b 180 -i /tmp/$1.jpg; echo "PIC-$1-END"; }
-          open "/Applications/Rāyu.app"; sleep 12; pic one 2>/dev/null
-          (osascript -e 'tell application "System Events" to keystroke "The river was quiet. "' 2>&1 | sed 's/^/KEYS /') & sleep 5; pic two 2>/dev/null
-          pgrep -lf rayu | sed 's/^/RUN /'; find ~/Documents -type f | head -20 | sed 's/^/FILE /'; grep -rl "river was quiet" ~/Documents | sed 's/^/SAVED /'
-          ls ~/Library/Logs/DiagnosticReports | grep -i rayu | sed 's/^/CRASH /' || true
+          mkdir -p /tmp/notes "$HOME/Library/Application Support/app.rayu.writer"; printf '# The river\n\n' > "/tmp/notes/The river.md"
+          echo '{"library":"/tmp/notes"}' > "$HOME/Library/Application Support/app.rayu.writer/rayu.json"
+          open "/Applications/Rāyu.app"; sleep 12
+          osascript -e 'tell application "System Events" to key code 125 using command down' 2>&1 | sed 's/^/KEYS /'
+          osascript -e 'tell application "System Events" to keystroke "He was right about the clock, and wrong about the river. "' 2>&1 | sed 's/^/KEYS /'; sleep 4; pic one 2>/dev/null
+          osascript -e 'tell application "Rāyu" to quit' 2>&1 | sed 's/^/KEYS /'; sleep 5; pgrep -lf MacOS/rayu | sed 's/^/STILL /' || true
+          sed 's/^/FILE /' "/tmp/notes/The river.md"; echo; ls -A /tmp/notes | sed 's/^/LIST /'
+          open "/Applications/Rāyu.app"; sleep 8; pic two 2>/dev/null
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i rayu | sed 's/^/CRASH /' || true
