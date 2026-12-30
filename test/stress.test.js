@@ -1,6 +1,6 @@
 // Random and long runs. A seed is printed with any failure, so it can be replayed.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Timer, clock } from '../ui/timer.js'; import { classify, layout, pdf, fdx, facts, scriptHTML } from '../ui/fountain.js'; import { split, join } from '../ui/cards.js';
+import { Timer, clock } from '../ui/timer.js'; import { classify, layout, pdf, fdx, facts, scriptHTML } from '../ui/fountain.js'; import { split, join, grown } from '../ui/cards.js';
 const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 test('the timer holds up to random pressing, sleeping and odd settings', (c) => {
   c.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 }); let now = 1e12;
@@ -11,6 +11,10 @@ test('the timer holds up to random pressing, sleeping and odd settings', (c) => 
 test('screenplay code copes with any text at all', () => {
   const bits = ['INT. ROOM - DAY', 'ext.', '.', '..', '!', '@', '@mc', '>', '> x <', '<', 'CUT TO:', 'RAVI', 'RAVI ^', '(low)', '(', ')', '', '', '', '===', '= note', '# Act', '######', '[[', ']]', '[[a]]', '/*', '*/', '***', '*a* **b** ***c***', '_u_', '\\*', 'Title: X', 'Author:', '\tTab', '   ', 'రాయు పదాలు', '日本語', '🐈‍⬛', '\u200b', '\u0000', '\r', 'word '.repeat(300), 'X'.repeat(900), '<b>&amp;', '1. x', 'A.', 'é'.repeat(70)];
   for (let seed = 1; seed <= 600; seed++) { const r = rng(seed), text = Array.from({ length: Math.floor(r() * 60) }, () => bits[Math.floor(r() * bits.length)]).join('\n'); try { const lines = text.split('\n'); assert.equal(classify(lines).length, lines.length); classify(lines, Math.floor(r() * lines.length)); for (const p of ['letter', 'a4']) { const l = layout(text, p); assert.ok(l.starts.every((v, i) => i === 0 || v >= l.starts[i - 1])); assert.ok(l.starts.every((v) => v >= 0 && v <= text.length)); } facts(text); scriptHTML(text); const x = fdx(text); assert.ok(!/<b>/.test(x) && x.trim().endsWith('>')); const b = pdf(text); if (b) assert.ok(Buffer.from(b).toString('latin1').trimEnd().endsWith('%%EOF')); for (const s of [true, false]) { const { intro, scenes } = split(text, s), t = join(intro, scenes.map((v) => v.raw)); assert.equal(t.replace(/\s/g, ''), text.replace(/\s/g, '')); } } catch (e) { e.message = `seed ${seed}: ${e.message}`; throw e; } }
+});
+test('a new scene always counts, and never eats what came before', () => {
+  const bits = ['## One', '# Top', 'words here', '```', '~~~', '', '/*', '*/', '[[', ']]', '<!--', '-->', 'INT. ROOM - DAY', 'RAVI', 'Hello.', '===', 'Title: X', 'రాయు', '> x <', '```js']; let lost = 0;
+  for (let seed = 1; seed <= 4000; seed++) { const r = rng(seed), text = Array.from({ length: Math.floor(r() * 14) }, () => bits[Math.floor(r() * bits.length)]).join('\n'); for (const script of [false, true]) { const was = split(text, script).scenes.length, n = grown(text, script); assert.ok(n.text.replace(/\s/g, '').startsWith(text.replace(/\s/g, '')), `seed ${seed} lost text`); assert.ok(n.pos <= n.text.length); if (split(n.text, script).scenes.length <= was) lost++; else assert.match(n.text.slice(n.pos, n.pos + n.len), /^(New scene|SOMEWHERE)$/, `seed ${seed}`); } } assert.equal(lost, 0, `${lost} new scenes went unseen`);
 });
 test('a pet lives a month without getting lost', async () => {
   let frames = [], clockNow = 0; const g = new Proxy({}, { get: (o, k) => k in o ? o[k] : (...a) => { for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)}(${a})`); }, set: (o, k, v) => (o[k] = v, true) });

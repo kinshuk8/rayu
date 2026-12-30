@@ -10,7 +10,7 @@ import { toHTML, page } from './render.js';
 import { THEMES, BASE, FONTS, PAPERS, LETTERS, CARETS, FOCUS, fontCSS } from './themes.js';
 import { isScript, layout as pagesOf, pdf, fdx, scriptHTML, facts, ELEMENTS } from './fountain.js';
 import { proseBreaks } from './pages.js';
-import { cards, split, join } from './cards.js';
+import { cards, split, join, grown } from './cards.js';
 import { mend } from './mend.js';
 
 const $ = (id) => document.getElementById(id);
@@ -353,7 +353,7 @@ async function rich() {
 }
 
 /* ── Scene cards ─────────────────────────────────────────── */
-const deck = cards({ get: () => ed.text, set: (t) => ed.patch(t), script: () => isScript(note), motion: moving, open: (pos) => { deal(false); ed.goto(ed.view.state.doc.lineAt(pos).to); }, add: () => { const script = isScript(note), { intro, scenes } = split(ed.text, script); ed.patch(join(intro, [...scenes.map((s) => s.raw), script ? 'INT. SOMEWHERE - DAY\n\n' : '## New scene\n\n'])); const p = split(ed.text, script).scenes.at(-1).from; deal(false); ed.goto(p + (script ? 5 : 3), 9); } });
+const deck = cards({ get: () => ed.text, set: (t) => ed.patch(t), script: () => isScript(note), motion: moving, open: (pos) => { deal(false); ed.goto(ed.view.state.doc.lineAt(pos).to); }, add: () => { const n = grown(ed.text, isScript(note)); ed.patch(n.text); deal(false); ed.goto(n.pos, n.len); } });
 $('desk').insertBefore(deck.el, $('empty'));
 function deal(on = !dealing) { if (!note) return; if (on && reading) reading = false; dealing = on; chrome(); on ? deck.show() : (deck.hide(), ed.view.requestMeasure(), ed.view.focus()); }
 
