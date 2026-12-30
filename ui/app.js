@@ -244,7 +244,7 @@ function chrome() {
   $('title').value = note ? stem(note) : ''; $('title').hidden = !note; document.title = note ? `${stem(note)} – Rāyu` : 'Rāyu'; for (const i of ['b-cards', 'b-read', 'count', 'saved', 'element']) $(i).hidden = !note;
   $('empty').hidden = !!note; $('editor').hidden = !note || reading || dealing; $('reader').hidden = !note || !reading; $('b-read').setAttribute('aria-pressed', reading); $('b-cards').setAttribute('aria-pressed', dealing); counts(); state(); element();
 }
-const words = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) || []).length;
+const words = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
 let pageStarts = null; const prefs_pages = () => pageStarts ? pageStarts.length + 1 : null;
 function counts() {
   if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = words(ed.text), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';

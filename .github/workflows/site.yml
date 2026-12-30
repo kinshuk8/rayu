@@ -1,0 +1,23 @@
+# Puts site/ and a working copy of the app at https://kinshuk8.github.io/rayu/
+name: Website
+on:
+  push: { branches: [main], paths: ['site/**', 'ui/**', 'assets/**', 'core/**', 'scripts/build.mjs', '.github/workflows/site.yml'] }
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: site, cancel-in-progress: true }
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.go.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci && node scripts/build.mjs --demo && npm run site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: go
+        uses: actions/deploy-pages@v4

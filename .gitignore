@@ -4,3 +4,4 @@ dist/
 demo/
 app/gen/
 .DS_Store
+_site/

@@ -1,13 +1,14 @@
 // A theme is a full set of choices, not only colours. Anything a theme doesn't
 // mention comes from BASE, and anything the writer changes sits on top.
 export const FONTS = {
-  quattro: { name: 'iA Writer Quattro', css: '"iA Writer Quattro",ui-monospace,monospace' },
-  literata: { name: 'Literata', css: '"Literata Variable",Georgia,serif' },
-  atkinson: { name: 'Atkinson Hyperlegible', css: '"Atkinson Next",system-ui,sans-serif' },
-  courier: { name: 'Courier Prime', css: '"Courier Prime",Courier,monospace' },
-  jetbrains: { name: 'JetBrains Mono', css: '"JetBrains Mono Variable",Menlo,monospace' },
-  fell: { name: 'IM Fell English', css: '"IM Fell English","Hoefler Text",serif' },
-  system: { name: 'System', css: 'system-ui,sans-serif' },
+  quattro: { name: 'iA Writer Quattro', css: '"iA Writer Quattro","Tiro Telugu",ui-monospace,monospace' },
+  literata: { name: 'Literata', css: '"Literata Variable","Tiro Telugu",Georgia,serif' },
+  atkinson: { name: 'Atkinson Hyperlegible', css: '"Atkinson Next","Tiro Telugu",system-ui,sans-serif' },
+  courier: { name: 'Courier Prime', css: '"Courier Prime","Tiro Telugu",Courier,monospace' },
+  jetbrains: { name: 'JetBrains Mono', css: '"JetBrains Mono Variable","Tiro Telugu",Menlo,monospace' },
+  fell: { name: 'IM Fell English', css: '"IM Fell English","Tiro Telugu","Hoefler Text",serif' },
+  system: { name: 'System', css: 'system-ui,"Tiro Telugu",sans-serif' },
+  tiro: { name: 'Tiro Telugu', css: '"Tiro Telugu","Literata Variable",Georgia,serif' },
 };
 export const fontCSS = (f) => FONTS[f]?.css || `"${String(f).replace(/["\\;{}]/g, '')}",system-ui,sans-serif`;
 export const PAPERS = { none: { name: 'No page' }, a4: { name: 'A4', w: 210, h: 297 }, letter: { name: 'US Letter', w: 215.9, h: 279.4 }, a5: { name: 'A5', w: 148, h: 210 }, trade: { name: 'Trade paperback', w: 152.4, h: 228.6 }, custom: { name: 'Custom size' } };

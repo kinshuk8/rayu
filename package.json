@@ -14,7 +14,8 @@
     "start": "npm run build && cargo run -p rayu",
     "test": "node --test test/*.test.js && cargo test -p rayu-core --release",
     "package": "tauri build",
-    "install-app": "node scripts/install.mjs"
+    "install-app": "node scripts/install.mjs",
+    "site": "node -e \"const f=require('fs');f.rmSync('_site',{recursive:true,force:true});f.cpSync('site','_site',{recursive:true});f.cpSync('demo','_site/try',{recursive:true});f.cpSync('assets/typewriter.gif','_site/img/typewriter.gif')\""
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",

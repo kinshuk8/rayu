@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rāyu, a quiet writing app for Mac and Windows</title>
+<meta name="description" content="Rāyu is a free writing app for prose and screenplays. Plain files, real pages, and the sound of keys. For Mac and Windows.">
+<meta property="og:title" content="Rāyu, a quiet writing app"><meta property="og:description" content="Prose and screenplays. Plain files, real pages, and the sound of keys. Free, for Mac and Windows."><meta property="og:image" content="https://kinshuk8.github.io/rayu/img/card.png"><meta property="og:url" content="https://kinshuk8.github.io/rayu/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="#top"><img src="img/icon.png" width="30" height="30" alt="">Rāyu</a><nav><a href="try/">Try it here</a><a href="https://github.com/kinshuk8/rayu">GitHub</a><a href="#get">Download</a></nav></header>
+
+<main id="top">
+<section class="desk hero"><div class="page">
+  <h1><span lang="te">రాయు</span> means write.</h1>
+  <p class="lead">Rāyu is a quiet writing app for Mac and Windows. Chapters, screenplays and notes, on a page that looks the way you want, with keys that sound the way you like.</p>
+  <p class="get"><a class="btn main" data-os="mac" href="https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg">Download for Mac</a><a class="btn" data-os="win" href="https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Windows-Setup.exe">Download for Windows</a></p>
+  <p class="small">Free and open source. macOS 13 or later, Windows 10 or later.</p>
+  <label class="write"><span>This line works. Turn your sound on and type.</span><textarea id="line" rows="2" spellcheck="false" placeholder="It was raining when"></textarea></label>
+</div></section>
+
+<section class="band" id="looks"><div class="wide">
+  <h2>One app, set the way you write</h2>
+  <p class="intro">Each theme changes the type, the paper and how letters land. Change any of it and keep it as your own.</p>
+  <div class="picks" role="radiogroup" aria-label="Theme" id="themes"></div>
+  <figure class="shot"><img id="shot" src="img/novel.webp" width="2040" height="1275" alt="A chapter open in the Novelist theme, with folders and sheets beside it"><figcaption id="said"></figcaption></figure>
+</div></section>
+
+<section class="desk"><div class="wide two">
+  <div><h2>Screenplays format themselves</h2><p>Type the words. Rāyu knows a scene heading from a line of dialogue, counts pages the way a script is counted, and exports a proper PDF or a Final Draft file.</p><p>Tab changes what a line is. Names you’ve used before finish themselves.</p></div>
+  <div class="script page" aria-label="A formatted screenplay"><p class="sc">INT. SLEEPER CARRIAGE - NIGHT</p><p>He reads the notebook upside down. It takes him a while.</p><p class="ch">TEA SELLER</p><p class="pa">(tapping the page)</p><p class="di">This is wrong. A room keeps the same people in it.</p><p>He picks up the kettle and goes on to the next carriage.</p></div>
+</div></section>
+
+<section class="band"><div class="wide two flip">
+  <div><h2>The paper moves, your line doesn’t</h2><p>In typewriter mode every letter strikes at the same point. The page slides along beneath it, and feeds up a line when you press Return.</p><p>Prefer things still? Turn the movement off and keep the rest.</p></div>
+  <figure><img src="img/typewriter.gif" width="860" height="480" loading="lazy" alt="Typewriter mode: letters land at a fixed point as the paper slides left"></figure>
+</div></section>
+
+<section class="desk"><div class="wide two">
+  <div><h2>A room to write in</h2><p>Four keyboards and ten background noises, all made by the app as it runs. Mix as many as you like, and add your own recordings to both.</p><p class="small" id="soundnote">Press a few. They play together.</p></div>
+  <div class="mix page"><h3>Keys</h3><div class="picks" id="boards"></div><h3>Background</h3><div class="picks" id="noises"></div></div>
+</div></section>
+
+<section class="band"><div class="wide files">
+  <div><h2>Your words stay files</h2><p>Everything you write is a plain markdown or Fountain file in a folder you choose. Open it in any other app, back it up, or put it under version control. There’s no account, and nothing is uploaded.</p></div>
+  <pre aria-label="An example folder">Documents/Rāyu
+├── The Night Train
+│   ├── Chapter one.md
+│   ├── Characters.md
+│   └── The Night Train.fountain
+└── Reading list.md</pre>
+</div></section>
+
+<section class="desk" id="get"><div class="page last">
+  <h2>Start writing</h2>
+  <p class="get"><a class="btn main" data-os="mac" href="https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg">Download for Mac</a><a class="btn" data-os="win" href="https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Windows-Setup.exe">Download for Windows</a><a class="btn" href="try/">Try it in your browser</a></p>
+  <h3>The first time you open it</h3>
+  <p>Rāyu isn’t signed with a paid certificate yet, so your computer asks once.</p>
+  <dl><dt>Mac</dt><dd>Open System Settings, then Privacy &amp; Security, and choose <b>Open Anyway</b>.</dd><dt>Windows</dt><dd>Choose <b>More info</b>, then <b>Run anyway</b>.</dd></dl>
+</div></section>
+</main>
+<footer><p>Made by <a href="https://github.com/kinshuk8">Kinshuk Kontala</a>. MIT licence. <a href="https://github.com/kinshuk8/rayu">Source on GitHub</a>.</p></footer>
+<script src="site.js"></script>
+</body>
+</html>

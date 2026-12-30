@@ -1,39 +1,52 @@
-<img src="app/icons/128x128@2x.png" width="112" alt="">
+<div align="center">
+
+<img src="app/icons/128x128@2x.png" width="128" alt="Rāyu’s icon: the Telugu letter రా with a cursor after it">
 
 # Rāyu
 
-**రాయు** is Telugu for *write*. Rāyu is a quiet writing app for prose and screenplays, for Mac and Windows. Plain files, real pages, and the sound of keys.
+**రాయు** is Telugu for *write*.<br>
+A quiet writing app for prose and screenplays, on Mac and Windows.
 
-### [Download for Mac](https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg) · [Download for Windows](https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Windows-Setup.exe)
+[**Download for Mac**](https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg) &nbsp;•&nbsp; [**Download for Windows**](https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Windows-Setup.exe) &nbsp;•&nbsp; [Website](https://kinshuk8.github.io/rayu/) &nbsp;•&nbsp; [Try it in your browser](https://kinshuk8.github.io/rayu/try/)
 
-![Rāyu: folders, sheets, and a chapter open on the page](assets/screenshot.png)
+<br>
 
-- **Your library at a glance.** Folders, then sheets with their opening lines, then the page.
-- **Themes for how you write.** Plain, Night, Novelist, Screenwriter, Coder, Chronicle, Typewriter and Late. Change anything and save it as your own.
-- **Real pages.** A4, US Letter, A5, paperback or any size, with your margins, typeface, size and spacing.
-- **Screenplays.** Type and it formats: scene headings, characters, dialogue, transitions. Exports industry-standard PDF and Final Draft (.fdx).
-- **Typewriter mode.** The printing point stays still and the paper moves.
-- **Sound.** Four keyboards and ten background noises to mix. Add your own recordings to both.
-- **Plain files.** Markdown (`.md`) and [Fountain](https://fountain.io) (`.fountain`) in a folder you choose. No account, no uploads.
-- `[[links]]`, full-text search, scene cards, focus, outline, word targets.
+<img src="site/img/novel.webp" alt="Folders, sheets with their opening lines, and a chapter open on the page">
+
+</div>
+
+<br>
+
+## Set for the way you write
+
+Each theme changes the type, the paper and how letters land. Change anything, and save it as your own.
+
+| Screenwriter | Chronicle, for larpers and lore |
+| :---: | :---: |
+| <img src="site/img/screen.webp" alt="A screenplay in Courier on US Letter"> | <img src="site/img/chronicle.webp" alt="A chapter in old type on parchment"> |
+| **Coder** | **Late, for 2 a.m.** |
+| <img src="site/img/coder.webp" alt="Dark theme with line numbers and coloured markdown"> | <img src="site/img/late.webp" alt="Dim amber text on black"> |
+
+There’s also Plain, Night, Novelist and Typewriter.
+
+## The paper moves, your line doesn’t
+
+<img src="assets/typewriter.gif" width="720" alt="Typewriter mode: letters land at a fixed point while the paper slides left, then feeds up">
+
+## What’s inside
+
+- **Real pages.** A4, US Letter, A5, paperback or any size, with your margins, typeface and spacing.
+- **Screenplays that format themselves.** Proper page counts, PDF, and Final Draft (`.fdx`) export.
+- **Sound.** Four keyboards and ten background noises to mix, and room for your own recordings.
+- **Plain files.** Markdown and [Fountain](https://fountain.io) in a folder you choose. No account, nothing uploaded.
+- **The rest.** Scene cards you can drag, `[[links]]`, full-text search, focus, outline, word targets, and Telugu that looks right in every theme.
 
 ## First launch
 
-Rāyu isn't signed with a paid certificate yet, so each system asks once.
+Rāyu isn’t signed with a paid certificate yet, so your computer asks once.
 
-- **Mac:** open System Settings → Privacy & Security and choose **Open Anyway**. Needs macOS 13 or later. Works on Apple silicon and Intel.
+- **Mac:** open System Settings → Privacy & Security and choose **Open Anyway**. Needs macOS 13 or later, on Apple silicon or Intel.
 - **Windows:** choose **More info → Run anyway**.
-
-## Build it yourself
-
-You need [Node.js](https://nodejs.org) 20.11 or later and [Rust](https://rustup.rs). On a Mac, also run `xcode-select --install` if you never have.
-
-```sh
-npm install
-npm run install-app   # builds it and installs it
-```
-
-`npm start` runs it without installing.
 
 ## Writing a screenplay
 
@@ -63,6 +76,16 @@ On Windows, use Ctrl for ⌘ and Alt for ⌥.
 
 **Keys:** choose several short recordings at once and they take turns. Put `space`, `return` or `delete` in a file's name to use it for that key. **Background:** any WAV, MP3, FLAC, OGG or M4A up to ten minutes loops without a gap.
 
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 20.11 or later and [Rust](https://rustup.rs). On a Mac, also run `xcode-select --install` if you never have.
+
+```sh
+npm install
+npm run install-app   # builds it and installs it
+npm start             # or just run it
+```
+
 ## How it's built
 
 Rust handles files, search, audio, fonts and windows. The page is drawn by the web engine that ships with the system, through [Tauri](https://tauri.app). No browser is bundled.
@@ -89,8 +112,10 @@ Push a tag and GitHub builds both installers and puts them on a release:
 git tag v0.4.0 && git push origin v0.4.0
 ```
 
+The website in `site/` updates itself on every push to `main`.
+
 `installer/` holds the Mac window layout and the pictures. `python3 scripts/art.py` redraws them with the icon.
 
 ## Licence
 
-MIT. The bundled fonts (Courier Prime, iA Writer Quattro, Literata, Atkinson Hyperlegible Next, JetBrains Mono, IM Fell English, and Tiro Telugu in the icon) are under the SIL Open Font License.
+MIT. The bundled fonts (Courier Prime, iA Writer Quattro, Literata, Atkinson Hyperlegible Next, JetBrains Mono, IM Fell English, Tiro Telugu) are under the SIL Open Font License.
