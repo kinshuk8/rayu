@@ -12,6 +12,7 @@ import { isScript, layout as pagesOf, pdf, fdx, scriptHTML, facts, ELEMENTS } fr
 import { proseBreaks } from './pages.js';
 import { cards, split, join, grown } from './cards.js';
 import { mend } from './mend.js';
+import * as fresh from './update.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -22,7 +23,7 @@ const keyName = (s) => mac ? s : s.replace('⌘⇧', 'Ctrl+Shift+').replace('⌘
 const prefs = {
   theme: 'plain', day: 'plain', dusk: 'night', follow: false, mods: {}, mine: {}, scriptPage: 'letter', motion: true, spell: true,
   board: 'typewriter', volume: 60, sound: true, bell: false, noise: {}, mute: false,
-  music: { station: 'dusk', volume: 45, on: false }, timer: { focus: 25, short: 5, long: 15, every: 4, auto: true, chime: true, music: false }, made: { day: '', rounds: 0, words: 0 }, pet: { kind: 'none', coat: 'ink', name: '' }, seen: 0,
+  music: { station: 'dusk', volume: 45, on: false }, timer: { focus: 25, short: 5, long: 15, every: 4, auto: true, chime: true, music: false }, made: { day: '', rounds: 0, words: 0 }, updates: true, asked: 0, offer: {}, later: '', pet: { kind: 'none', coat: 'ink', name: '' }, seen: 0,
   side: innerWidth > 760, panel: null, group: '', sort: 'recent', last: null, pos: {}, targets: {}, closed: {},
 };
 let returning = false;
@@ -187,7 +188,7 @@ function sidebar() {
   sheetsEl.onkeydown = walkKeys(sheetsEl, (e) => { if (e.key === 'ArrowLeft') { treeEl.querySelector('.open')?.focus(); return true; } });
   const plus = (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['New note', () => create(prefs.group)], ['New screenplay', () => create(prefs.group, undefined, true)], ['New folder', folder]]); };
   $('side').replaceChildren(h('div', { id: 'groups' }, h('div.side-top'), h('button.find', { onclick: () => palette() }, icon('search', 15), 'Find', h('kbd', {}, keyName('⌘K'))), treeEl, h('div.side-foot', {}, h('button.lib', { id: 'lib', onclick: desktop ? () => run('library') : null, title: desktop ? 'Change library folder' : 'Notes in this preview stay in your browser' }))),
-    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; shown = STEP; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; shown = STEP; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl));
+    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; shown = STEP; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; shown = STEP; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl, h('div', { id: 'update', role: 'status', hidden: true })));
 }
 const fold = (p) => { prefs.closed[p] ? delete prefs.closed[p] : prefs.closed[p] = 1; keep(); tree(); };
 function pickGroup(p) { shown = STEP; prefs.group = p; keep(); tree(); sheetsEl.scrollTop = 0; if (moving()) sheetsEl.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' }); }
@@ -365,7 +366,7 @@ const size = (d) => shape.sheet ? setLook('zoom', Math.max(50, Math.min(250, loo
 const COMMANDS = {
   new: ['New note', '⌘N', () => create()], script: ['New screenplay', '⌘⌥N', () => create(undefined, undefined, true)], folder: ['New folder', '⌘⇧N', folder], palette: [null, '⌘K', () => palette()],
   look: ['Appearance', '⌘⇧A', () => openPanel('look', true)], sounds: ['Sound', '⌘⇧S', () => openPanel('sounds', true)], outline: ['Outline and word target', '⌘⇧O', () => openPanel('outline', true)], sidebar: ['Show or hide the library', '⌘\\', () => { prefs.side = !prefs.side; apply(); keep(); }],
-  room: ['Timer and pet', '⌘⇧D', () => openPanel('room', true)], timer: ['Start or pause the timer', '⌘⇧U', () => timer.toggle()], skip: ['Skip to the next break or round', '', () => timer.skip()], lofi: ['Play or stop lo-fi', '⌘⇧J', () => lofi()],
+  room: ['Timer and pet', '⌘⇧D', () => openPanel('room', true)], timer: ['Start or pause the timer', '⌘⇧U', () => timer.toggle()], update: desktop && ['Check for updates', '', () => check(true)], skip: ['Skip to the next break or round', '', () => timer.skip()], lofi: ['Play or stop lo-fi', '⌘⇧J', () => lofi()],
   typewriter: ['Typewriter mode', '⌘⇧Y', () => { setLook('typewriter', !look().typewriter); if (prefs.panel === 'look') pane(); if (note && !reading) ed.view.focus(); }],
   focus: ['Change focus', '⌘D', inEditor(() => { setLook('focus', FLOW[look().focus]); if (prefs.panel === 'look') pane(); })],
   mute: ['Mute or unmute everything', '⌘⇧M', () => { prefs.mute = !prefs.mute; apply(); mix(); keep(); if (prefs.panel === 'sounds') pane(); }],
@@ -469,6 +470,7 @@ function appearance() {
       row('Focus', segments('Focus', l.focus, FOCUS, (v) => setLook('focus', v))), toggle('Animation', prefs.motion, (v) => { prefs.motion = v; apply(); keep(); }), toggle('Check spelling', prefs.spell, (v) => { prefs.spell = v; apply(); keep(); })),
     group('Colours', h('div.colors', {}, color('paper', 'Paper'), color('ink', 'Ink'), color('accent', 'Accent'), color('desk', 'Behind')),
       row('Picture behind', h('span.acts', {}, l.picture && h('button.btn', { onclick: () => again('picture')('') }, 'Remove'), h('button.btn', { onclick: () => pickFiles('image/png,image/jpeg,image/webp', false, async ([f]) => { const n = await attempt('Couldn’t add the picture', async () => media().add('pictures', f.name, await load(f))); if (n) { shelf.pictures.push(n); again('picture')(n); } }) }, 'Choose'))), l.picture && row('Fade the picture', slider('Fade the picture', l.dim, (v) => setLook('dim', v)))),
+    desktop && group(`Rāyu ${store.version}`, toggle('Look for updates', prefs.updates, (v) => { prefs.updates = v; keep(); if (v) check(); }, 'Asks GitHub once a day'), h('div.acts', {}, h('button.btn', { onclick: () => check(true) }, 'Check now'))),
   ].flat(Infinity).filter(Boolean);
 }
 
@@ -529,6 +531,20 @@ function room() {
   ].flat(Infinity).filter(Boolean);
 }
 
+/* ── Updates ─────────────────────────────────────────────── */
+let checking = false;
+/** Ask if there's a newer version. `asked` means a person pressed the button, so they always get an answer. */
+async function check(asked) {
+  if (!desktop || checking || (!asked && (!prefs.updates || Math.abs(Date.now() - prefs.asked) < 864e5))) return; checking = true;
+  try { const o = await fresh.look(store.version, store.platform); prefs.asked = Date.now(); prefs.offer = o || {}; if (asked) prefs.later = ''; keep(); notice(); if (asked && !o) toast(`Rāyu ${store.version} is the newest version`); else if (o && (asked ? !prefs.side : !prefs.side && prefs.later !== o.v)) toast(`Rāyu ${o.v} is out`, 'Download', fetchIt); }
+  catch { if (asked) toast('Couldn’t check for updates. Try again when you’re online.'); } finally { checking = false; }
+}
+const fetchIt = async () => { if (await attempt('Couldn’t open your browser', async () => { await store.openExternal(prefs.offer.url); return true; })) toast('Downloading in your browser. Quit Rāyu before you install it.'); };
+function notice() {
+  const o = prefs.offer, el = $('update'); el.hidden = !desktop || !fresh.valid(o, store.version) || prefs.later === o.v; if (el.hidden) return el.replaceChildren();
+  el.replaceChildren(h('span', {}, h('b', {}, `Rāyu ${o.v} is out`), h('button.what', { onclick: () => store.openExternal(fresh.notes(o.v)) }, 'What’s new')), h('button.btn.main', { onclick: fetchIt }, 'Download'), h('button.x', { 'aria-label': 'Not now', title: 'Not now', onclick: () => { prefs.later = o.v; keep(); notice(); } }, icon('close', 13)));
+}
+
 /* ── Start ───────────────────────────────────────────────── */
 function firstRun(where) {
   const begin = (fn) => async () => { const i = await attempt('Couldn’t open that folder', fn); if (!i) return; lib = i; f.remove(); start(); };
@@ -549,5 +565,5 @@ new ResizeObserver(() => { apply(); clearTimeout(pageTimer); pageTimer = setTime
 (async () => {
   await Promise.all(Object.values(FONTS).map((f) => document.fonts.load(`18px ${f.css}`).catch(() => {}))); lib = await store.info(); lib ? await start() : firstRun(await store.suggested().catch(() => null)); apply(); paginate(); root.dataset.ready = '1';
   shelf = await media().shelf().catch(() => shelf); if (BOARDS[prefs.board] || shelf.keys.includes(prefs.board)) await sound.use(prefs.board).catch(() => {}); else prefs.board = 'typewriter'; mix(); installed = await store.fonts().catch(() => []); if (prefs.panel) pane();
-  if (returning && prefs.seen < 5 && lib) toast('New: a writing timer, lo-fi and pets', 'Show me', () => openPanel('room')); prefs.seen = 5; keep();
+  if (returning && prefs.seen < 5 && lib) toast('New: a writing timer, lo-fi and pets', 'Show me', () => openPanel('room')); prefs.seen = 5; keep(); notice(); setTimeout(check, 4000); setInterval(check, 36e5);
 })();

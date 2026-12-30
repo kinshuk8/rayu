@@ -40,7 +40,7 @@ export const desktop = !!window.__TAURI__;
 export const call = async (cmd, args, opts) => { try { return await window.__TAURI__.core.invoke(cmd, args, opts); } catch (e) { throw new Error(typeof e === 'string' ? e : e.message || 'Something went wrong'); } };
 const os = window.RAYU_OS;
 const native = () => ({
-  platform: os, info: () => call('info'), suggested: () => call('suggested'), startDefault: () => call('start_default'), choose: () => call('choose'),
+  platform: os, version: window.RAYU_VERSION, info: () => call('info'), suggested: () => call('suggested'), startDefault: () => call('start_default'), choose: () => call('choose'),
   list: () => call('list'), previews: () => call('previews'), read: (path) => call('read', { path }), write: (path, text, seen) => call('write', { path, text, seen }),
   create: (dir, name = 'Untitled', text = '', script = false) => call('create', { dir, name, text, script }), mkdir: (dir, name) => call('mkdir', { dir, name }), rename: (path, name) => call('rename', { path, name }), move: (path, dir) => call('relocate', { path, dir }),
   trash: (path) => call('trash_item', { path }), reveal: (path) => call('reveal', { path }), search: (q) => call('search', { q }), backlinks: (path) => call('backlinks', { path }),

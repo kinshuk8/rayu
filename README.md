@@ -113,12 +113,16 @@ Rust handles files, search, audio, fonts and windows. The page is drawn by the w
 
 Notes save a third of a second after you pause, and when you leave the window or quit. If another app changes a file while you're editing it, Rāyu keeps both versions. Deleted notes go to the Trash.
 
+## Updates
+
+Once a day, Rāyu asks GitHub whether there’s a newer version, and shows a Download button if there is. It sends nothing about you or your writing. You can turn it off at the bottom of **Appearance**.
+
 ## Making a release
 
 Push a tag and GitHub builds both installers and puts them on a release:
 
 ```sh
-git tag v0.5.0 && git push origin v0.5.0
+git tag v0.5.1 && git push origin v0.5.1
 ```
 
 The website in `site/` updates itself on every push to `main`.

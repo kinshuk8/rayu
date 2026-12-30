@@ -13,7 +13,7 @@ export function mend(defaults, was, { base, papers, letters, carets, focus, them
   p.mine = Object.fromEntries(Object.entries(p.mine).map(([k, v]) => [k, look(v), v]).filter(([k, v]) => v && !themes[k]).map(([k, v, was]) => [k, { ...base, ...v, name: typeof was.name === 'string' && was.name.trim() ? was.name.slice(0, 60) : 'My theme' }]));
   p.mods = Object.fromEntries(Object.entries(p.mods).map(([k, v]) => [k, look(v)]).filter(([k, v]) => v && (themes[k] || p.mine[k])));
   const worn = { ...themes, ...p.mine }; one(p, 'theme', worn, 'plain'); one(p, 'day', worn, 'plain'); one(p, 'dusk', worn, 'night'); one(p, 'scriptPage', { letter: 1, a4: 1 }, 'letter'); one(p, 'sort', { recent: 1, name: 1 }, 'recent'); if (p.panel !== null) one(p, 'panel', { look: 1, sounds: 1, room: 1, outline: 1 }, null);
-  p.volume = within(p.volume, [0, 100]); p.noise = numbers(p.noise, [1, 100]); p.pos = numbers(p.pos, [0, 1e9]); p.targets = numbers(p.targets, [1, 1e7]);
+  if (typeof p.offer.v !== 'string' || typeof p.offer.url !== 'string') p.offer = {}; p.volume = within(p.volume, [0, 100]); p.noise = numbers(p.noise, [1, 100]); p.pos = numbers(p.pos, [0, 1e9]); p.targets = numbers(p.targets, [1, 1e7]);
   one(p.music, 'station', music, 'dusk'); p.music.volume = within(p.music.volume, [0, 100]); one(p.pet, 'kind', { ...pets, none: 1 }, 'none'); one(p.pet, 'coat', coats, 'ink'); p.pet.name = p.pet.name.slice(0, 24);
   const t = p.timer; for (const [k, r] of [['focus', [1, 180]], ['short', [1, 60]], ['long', [1, 120]], ['every', [2, 8]]]) t[k] = Math.round(within(t[k], r)); return p;
 }

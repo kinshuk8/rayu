@@ -59,6 +59,7 @@ kbd{font:inherit;color:var(--soft)}#print{display:none}
 .entry{display:block;width:100%;text-align:left;padding:9px 10px 10px;border-radius:7px;position:relative}.entry+.entry::before{content:"";position:absolute;left:10px;right:10px;top:0;height:1px;background:var(--line)}
 .entry:hover{background:var(--wash)}.entry.open{background:var(--sel)}.entry.open::before,.entry.open+.entry::before,.entry:hover::before,.entry:hover+.entry::before{opacity:0}
 .entry strong{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.entry .g{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--soft);font-size:12.5px;line-height:1.42;margin:2px 0 4px;overflow-wrap:anywhere}.entry .m{display:flex;gap:10px;color:var(--soft);font-size:11.5px;font-variant-numeric:tabular-nums}.entry .m :last-child{margin-left:auto}
+#update{flex:none;display:flex;align-items:center;gap:6px;margin:0 8px 8px;padding:9px 6px 9px 11px;border-radius:8px;background:var(--paper);border:1px solid var(--line)}#update span{flex:1;min-width:0}#update b{display:block;font-weight:600}.what{color:var(--soft);font-size:12px;text-decoration:underline;text-underline-offset:.2em}.what:hover{color:var(--ink)}
 .none{padding:4px 10px;color:var(--soft)}
 /* Short of room: keep the sheets, and choose the folder from their heading. */
 @media(max-width:1180px){#groups{display:none}#side{width:256px}#sheets{border:0}.no-side #side{margin-left:-256px}.mac .sheets-top{padding-left:80px}}
