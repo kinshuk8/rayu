@@ -3,7 +3,9 @@ import { h, icon } from './icons.js';
 import { stem } from './names.js';
 import { Editor, openSearchPanel, undo, redo } from './editor.js';
 import { setFocus, refreshLinks, forgetWidths, dry, setBreaks, breaks, kinds } from './live.js';
-import { Sound, BOARDS, NOISES } from './sound.js';
+import { Sound, BOARDS, NOISES, MUSIC } from './sound.js';
+import { Timer, PHASES, clock } from './timer.js';
+import { Pet, PETS, COATS, draw, still, colours, sizeOf } from './pet.js';
 import { toHTML, page } from './render.js';
 import { THEMES, BASE, FONTS, PAPERS, LETTERS, CARETS, FOCUS, fontCSS } from './themes.js';
 import { isScript, layout as pagesOf, pdf, fdx, scriptHTML, facts, ELEMENTS } from './fountain.js';
@@ -19,9 +21,11 @@ const keyName = (s) => mac ? s : s.replace('⌘⇧', 'Ctrl+Shift+').replace('⌘
 const prefs = {
   theme: 'plain', day: 'plain', dusk: 'night', follow: false, mods: {}, mine: {}, scriptPage: 'letter', motion: true, spell: true,
   board: 'typewriter', volume: 60, sound: true, bell: false, noise: {}, mute: false,
+  music: { station: 'dusk', volume: 45, on: false }, timer: { focus: 25, short: 5, long: 15, every: 4, auto: true, chime: true, music: false }, made: { day: '', rounds: 0, words: 0 }, pet: { kind: 'none', coat: 'ink', name: '' }, seen: 0,
   side: innerWidth > 760, panel: null, group: '', sort: 'recent', last: null, pos: {}, targets: {}, closed: {},
 };
-try { Object.assign(prefs, JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')) || {}); } catch { /* defaults are fine */ }
+let returning = false;
+try { const was = JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')); if (was) { returning = true; for (const k of ['music', 'timer', 'made', 'pet']) was[k] = { ...prefs[k], ...was[k] }; Object.assign(prefs, was); } } catch { /* defaults are fine */ }
 let prefTimer;
 const keep = () => { clearTimeout(prefTimer); prefTimer = setTimeout(keepNow, 200); };
 const keepNow = () => { try { localStorage.setItem('rayu.prefs', JSON.stringify(prefs)); } catch { /* storage is off */ } };
@@ -236,8 +240,8 @@ function menu(x, y, items) {
 function frame() {
   const b = (id, ic, label, key) => h('button.ib', { id: 'b-' + id, title: `${label} (${keyName(key)})`, 'aria-label': label, onclick: () => run(id) }, icon(ic));
   const title = h('input', { id: 'title', 'aria-label': 'Name', spellcheck: false, autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); ed.view.focus(); } if (e.key === 'Escape') { title.value = stem(note); ed.view.focus(); } }, onblur: () => { if (note && title.value.trim() && title.value !== stem(note)) rename(note, title.value); else if (note) title.value = stem(note); } });
-  $('bar').replaceChildren(h('div.group', {}, b('sidebar', 'side', 'Library', '⌘\\')), title, h('div.group.end', {}, b('cards', 'cards', 'Scene cards', '⌘⇧P'), b('read', 'read', 'Read', '⌘E'), b('look', 'look', 'Appearance', '⌘⇧A'), b('sounds', 'sound', 'Sound', '⌘⇧S'), b('outline', 'list', 'Outline', '⌘⇧O')));
-  $('foot').replaceChildren(h('button.fb', { id: 'count', title: 'Outline and word target', onclick: () => openPanel('outline') }), h('span', { id: 'element' }), h('div.push'), h('span', { id: 'saved' }));
+  $('bar').replaceChildren(h('div.group', {}, b('sidebar', 'side', 'Library', '⌘\\')), title, h('div.group.end', {}, b('cards', 'cards', 'Scene cards', '⌘⇧P'), b('read', 'read', 'Read', '⌘E'), b('look', 'look', 'Appearance', '⌘⇧A'), b('sounds', 'sound', 'Sound', '⌘⇧S'), b('room', 'clock', 'Timer and pet', '⌘⇧D'), b('outline', 'list', 'Outline', '⌘⇧O')));
+  $('foot').replaceChildren(h('button.fb', { id: 'count', title: 'Outline and word target', onclick: () => openPanel('outline') }), h('span', { id: 'element' }), h('div.push'), h('span', { id: 'saved' }), h('button.fb', { id: 'clock', hidden: true, onclick: () => openPanel('room', true) }));
   $('empty').append(h('p', {}, 'Nothing is open.'), h('div.acts', {}, h('button.btn', { onclick: () => create() }, 'New note'), h('button.btn', { onclick: () => create(undefined, undefined, true) }, 'New screenplay')));
 }
 function chrome() {
@@ -247,14 +251,14 @@ function chrome() {
 const words = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
 let pageStarts = null; const prefs_pages = () => pageStarts ? pageStarts.length + 1 : null;
 function counts() {
-  if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = words(ed.text), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';
+  if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = tally(words(ed.text)), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';
   if (pageStarts) where = `Page ${pageStarts.filter((p) => p <= sel.head).length + 1} of ${pageStarts.length + 1}`;
   const w = sel.empty ? (goal ? `${n(all)} of ${n(goal)} words` : `${n(all)} ${all === 1 ? 'word' : 'words'}`) : `${n(words(s.sliceDoc(sel.from, sel.to)))} of ${n(all)} words selected`;
   c.replaceChildren(...[where && h('span', {}, where), h('span', {}, w), goal && sel.empty && h('span.goal', {}, h('i', { style: `transform:scaleX(${Math.min(1, all / goal)})` }))].filter(Boolean));
 }
 function element() { const e = $('element'), k = note && ed.isScript && ed.view.state.field(kinds, false)?.[ed.view.state.doc.lineAt(ed.view.state.selection.main.head).number - 1]; e.textContent = k ? ELEMENTS[k] : ''; e.title = k ? 'Press Tab to change what this line is' : ''; }
 let laterTimer; const later = () => { clearTimeout(laterTimer); laterTimer = setTimeout(() => { paginate(); counts(); peekNow(); outline(); if (dealing) deck.refresh(); }, 180); };
-let still; function typing() { document.body.classList.add('typing'); clearTimeout(still); still = setTimeout(() => document.body.classList.remove('typing'), 5000); }
+let quiet; function typing() { pet.typing(); document.body.classList.add('typing'); clearTimeout(quiet); quiet = setTimeout(() => document.body.classList.remove('typing'), 5000); }
 addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) document.body.classList.remove('typing'); });
 
 /* ── The page ────────────────────────────────────────────── */
@@ -276,8 +280,8 @@ function apply() {
   document.querySelector('meta[name=color-scheme]').content = l.dark ? 'dark' : 'light';
   ed.typewriter = l.typewriter; ed.focus = l.focus; ed.motion = moving(); ed.view.dispatch({ effects: setFocus.of(l.focus) }); if (!(l.typewriter && l.carriage)) ed.view.dom.style.transform = '';
   if (ed.hideMarks === l.marks || ed.spellOn !== prefs.spell || ed.numbers !== l.numbers || ed.worn !== l.worn) { ed.hideMarks = !l.marks; ed.spellOn = prefs.spell; ed.numbers = l.numbers; ed.worn = l.worn; ed.reconfigure(); }
-  Object.assign(sound, { on: prefs.sound && !prefs.mute }); sound.volume(prefs.volume / 100); $('b-sounds').replaceChildren(icon(prefs.mute ? 'mute' : 'sound')); for (const p of ['look', 'sounds', 'outline']) $('b-' + p).setAttribute('aria-pressed', prefs.panel === p); $('b-sidebar').setAttribute('aria-pressed', prefs.side); root.classList.toggle('has-panel', !!prefs.panel);
-  forgetWidths(); requestAnimationFrame(() => { ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
+  Object.assign(sound, { on: prefs.sound && !prefs.mute }); sound.volume(prefs.volume / 100); $('b-sounds').replaceChildren(icon(prefs.mute ? 'mute' : 'sound')); for (const p of ['look', 'sounds', 'room', 'outline']) $('b-' + p).setAttribute('aria-pressed', prefs.panel === p); $('b-sidebar').setAttribute('aria-pressed', prefs.side); root.classList.toggle('has-panel', !!prefs.panel);
+  pet.tint(); forgetWidths(); requestAnimationFrame(() => { ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
 }
 /** Change one thing about how it looks. It stays with the theme it was changed on. */
 let pageTimer; function setLook(k, v) { (prefs.mods[prefs.theme] ||= {})[k] = v; if (themeOf(prefs.theme)[k] === v || (themeOf(prefs.theme)[k] === undefined && BASE[k] === v)) delete prefs.mods[prefs.theme][k]; apply(); keep(); clearTimeout(pageTimer); pageTimer = setTimeout(paginate, 120); }
@@ -355,6 +359,7 @@ const size = (d) => shape.sheet ? setLook('zoom', Math.max(50, Math.min(250, loo
 const COMMANDS = {
   new: ['New note', '⌘N', () => create()], script: ['New screenplay', '⌘⌥N', () => create(undefined, undefined, true)], folder: ['New folder', '⌘⇧N', folder], palette: [null, '⌘K', () => palette()],
   look: ['Appearance', '⌘⇧A', () => openPanel('look', true)], sounds: ['Sound', '⌘⇧S', () => openPanel('sounds', true)], outline: ['Outline and word target', '⌘⇧O', () => openPanel('outline', true)], sidebar: ['Show or hide the library', '⌘\\', () => { prefs.side = !prefs.side; apply(); keep(); }],
+  room: ['Timer and pet', '⌘⇧D', () => openPanel('room', true)], timer: ['Start or pause the timer', '⌘⇧U', () => timer.toggle()], skip: ['Skip to the next break or round', '', () => timer.skip()], lofi: ['Play or stop lo-fi', '⌘⇧J', () => lofi()],
   typewriter: ['Typewriter mode', '⌘⇧Y', () => { setLook('typewriter', !look().typewriter); if (prefs.panel === 'look') pane(); if (note && !reading) ed.view.focus(); }],
   focus: ['Change focus', '⌘D', inEditor(() => { setLook('focus', FLOW[look().focus]); if (prefs.panel === 'look') pane(); })],
   mute: ['Mute or unmute everything', '⌘⇧M', () => { prefs.mute = !prefs.mute; apply(); mix(); keep(); if (prefs.panel === 'sounds') pane(); }],
@@ -400,7 +405,7 @@ function palette() {
   const draw = async () => {
     const q = input.value.trim().toLowerCase(), t = ++turn, out = [], group = (name, a) => { if (a.length) out.push(h('h3', {}, name), ...a); }; id = 0;
     const rank = (a, f) => a.map((x) => [score(q, f(x)), x]).filter((x) => x[0]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
-    if (!q) { group('Recent', [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, 6).map(noteItem)); group('Commands', ['new', 'script', 'cards', 'typewriter', 'focus', 'look', 'sounds'].map((k) => cmd([k, COMMANDS[k]]))); }
+    if (!q) { group('Recent', [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, 6).map(noteItem)); group('Commands', ['new', 'script', 'cards', 'timer', 'lofi', 'typewriter', 'focus', 'look', 'sounds'].map((k) => cmd([k, COMMANDS[k]]))); }
     else { group('Notes', rank(notes, (e) => stem(e.path)).slice(0, 6).map(noteItem)); group('Commands', rank(all, (c) => c[1][0]).slice(0, 5).map(cmd)); }
     list.replaceChildren(...out); sel(0); if (!q) return;
     if (dirty) await save(); const hits = await store.search(input.value.trim()).catch(() => []); if (t !== turn) return; const keepAt = at, more = [];
@@ -418,8 +423,8 @@ let shelf = { keys: [], loops: [], pictures: [] }, installed = [];
 function openPanel(name, flip) { prefs.panel = flip && prefs.panel === name ? null : name; keep(); apply(); pane(); if (!prefs.panel && note && !reading && !dealing) ed.view.focus(); }
 function pane() {
   const el = $('panel'), p = prefs.panel; el.inert = !p; if (!p) return; const top = $('pane')?.scrollTop || 0, same = el.dataset.name === p; el.dataset.name = p;
-  const tabs = h('div.tabs', { role: 'tablist' }, [['look', 'Appearance'], ['sounds', 'Sound'], ['outline', 'Outline']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === p), onclick: () => openPanel(k) }, t)));
-  const body = h('div', { id: 'pane', role: 'tabpanel' }); el.replaceChildren(tabs, body); if (p === 'look') body.append(...appearance()); if (p === 'sounds') body.append(...sounds()); if (p === 'outline') outline(); if (same) body.scrollTop = top;
+  const tabs = h('div.tabs', { role: 'tablist' }, [['look', 'Appearance'], ['sounds', 'Sound'], ['room', 'Desk'], ['outline', 'Outline']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === p), onclick: () => openPanel(k) }, t)));
+  const body = h('div', { id: 'pane', role: 'tabpanel' }); el.replaceChildren(tabs, body); if (p === 'look') body.append(...appearance()); if (p === 'sounds') body.append(...sounds()); if (p === 'room') body.append(...room()); if (p === 'outline') outline(); if (same) body.scrollTop = top;
 }
 const group = (title, ...kids) => h('section', {}, title && h('h2', {}, title), kids);
 const row = (label, control, hint) => h('div.r', {}, h('span.l', {}, label, hint && h('small', {}, hint)), control);
@@ -463,7 +468,7 @@ function appearance() {
 
 /* What's playing. Muting keeps the mix; turning a sound to zero takes it out. */
 let mixing = Promise.resolve();
-function mix() { const m = prefs.mute ? {} : { ...prefs.noise }; mixing = mixing.then(async () => { const bad = await sound.noise(m); if (bad) { delete prefs.noise[bad[0]]; keep(); toast(`Couldn’t play “${bad[0].replace(/^file:/, '')}”. ${bad[1].message}.`); if (prefs.panel === 'sounds') pane(); } }); return mixing; }
+function mix() { const m = prefs.mute ? {} : { ...prefs.noise }; if (!prefs.mute && musical()) m[prefs.music.station] = prefs.music.volume; mixing = mixing.then(async () => { const bad = await sound.noise(m); if (bad) { if (MUSIC[bad[0]]) prefs.music.on = false; else delete prefs.noise[bad[0]]; keep(); toast(`Couldn’t play “${bad[0].replace(/^file:/, '')}”. ${bad[1].message}.`); if (prefs.panel === 'sounds') pane(); } }); return mixing; }
 const taste = (k) => [0, 105, 200, 330].forEach((t, i) => setTimeout(() => { if (prefs.mute) return; sound.strike(i === 3 ? 'space' : 'key', 'wqe '[i], 1, k); if (k !== 'typewriter') setTimeout(() => sound.strike('up', '', 1, k), 55); }, t));
 async function useBoard(k) { const ok = await attempt('Couldn’t use those sounds', async () => { await sound.use(k); return true; }); if (!ok) return; prefs.board = k; prefs.sound = true; apply(); keep(); taste(k); pane(); }
 function sounds() {
@@ -472,10 +477,50 @@ function sounds() {
   const noise = (id, name, own) => { const v = prefs.noise[id] || 0, r = h('div.noise' + (v ? '.on' : ''), {}, h('button.play', { 'aria-pressed': String(!!v), 'aria-label': `${name}`, onclick: () => { const on = !(prefs.noise[id] > 0); on ? prefs.noise[id] = 35 : delete prefs.noise[id]; keep(); r.classList.toggle('on', on); r.querySelector('.play').setAttribute('aria-pressed', on); const s = r.querySelector('input'); s.value = on ? 35 : 0; s.style.setProperty('--v', s.value + '%'); mix(); } }, h('i'), h('span', {}, name)), slider(`${name} volume`, v, (n) => { n ? prefs.noise[id] = n : delete prefs.noise[id]; r.classList.toggle('on', !!n); r.querySelector('.play').setAttribute('aria-pressed', !!n); mix(); keep(); }), own && h('button.x', { 'aria-label': `Remove ${name}`, title: 'Remove', onclick: async () => { delete prefs.noise[id]; keep(); await mix(); await attempt('Couldn’t remove it', () => media().remove('loops', id.slice(5))); shelf.loops = shelf.loops.filter((x) => 'file:' + x !== id); pane(); } }, icon('close', 13))); return r; };
   const AUDIO = 'audio/*,.wav,.mp3,.flac,.ogg,.m4a';
   return [prefs.mute && h('div.acts', {}, h('p.say', {}, 'Everything is muted.'), h('button.btn', { onclick: () => run('mute') }, 'Unmute')),
+    group('Lo-fi', h('div.picks', { role: 'radiogroup', 'aria-label': 'Lo-fi' }, Object.entries(MUSIC).map(([k, [n, what]]) => h('div.pick', {}, h('button', { role: 'radio', 'aria-checked': String(musical() && prefs.music.station === k), title: what, onclick: () => lofi(k) }, n, h('small', {}, what)))), h('div.pick', {}, h('button', { role: 'radio', 'aria-checked': String(!musical()), onclick: () => musical() && lofi() }, 'No music'))), row('Volume', slider('Lo-fi volume', prefs.music.volume, (v) => { prefs.music.volume = v; keep(); mix(); })), h('p.say', {}, 'Played live by Rāyu, so it never loops and works offline.')),
     group('Keys', h('div.picks', { role: 'radiogroup', 'aria-label': 'Key sounds' }, Object.entries(BOARDS).map(([k, n]) => board(k, n)), shelf.keys.map((k) => board(k, k, true)), off), row('Volume', slider('Key volume', prefs.volume, (v) => { prefs.volume = v; apply(); keep(); }, () => prefs.sound && !prefs.mute && sound.strike('key'))), toggle('Bell near the end of a line', prefs.bell, (v) => { prefs.bell = v; keep(); if (v) sound.bell(); }),
       h('div.acts', {}, h('button.btn', { onclick: () => pickFiles(AUDIO, true, async (files) => { const pack = stem(files[0].name).replace(/\.\w+$/, '').replace(/[\s_-]*(key|press|space|enter|return|back(space)?|delete|up|down|\d+)+$/i, '').trim() || 'My keys'; const ok = await attempt('Couldn’t add those sounds', async () => { let p; for (const f of files) p = await media().add('keys', f.name, await load(f), pack); return p; }); if (ok) { if (!shelf.keys.includes(ok)) shelf.keys.push(ok); sound.pack = null; useBoard(ok); } }) }, 'Add key sounds')), h('p.say', {}, 'Choose several recordings at once and they’ll take turns. Put space, return or delete in a file’s name to use it for that key.')),
     group('Background', Object.entries(NOISES).map(([k, n]) => noise(k, n)), shelf.loops.map((n) => noise('file:' + n, n.replace(/\.\w+$/, ''), true)), h('div.acts', {}, h('button.btn', { onclick: () => pickFiles(AUDIO, true, async (files) => { for (const f of files) { const n = await attempt(`Couldn’t add “${f.name}”`, async () => media().add('loops', f.name, await load(f))); if (n) { if (!shelf.loops.includes(n)) shelf.loops.push(n); prefs.noise['file:' + n] = 35; } } keep(); mix(); pane(); }) }, 'Add a sound'), Object.keys(prefs.noise).length > 0 && h('button.btn', { onclick: () => { const was = prefs.noise; prefs.noise = {}; keep(); mix(); pane(); toast('Background stopped', 'Undo', () => { prefs.noise = was; keep(); mix(); pane(); }); } }, 'Stop all')), h('p.say', {}, 'Mix as many as you like. Your own files loop without a gap.')),
   ].flat().filter(Boolean);
+}
+
+/** Lo-fi. When it's tied to the timer, it plays while you focus and rests when you do. */
+let hushed = false; const tied = () => prefs.timer.music && timer.started, musical = () => tied() ? timer.running && timer.phase === 'focus' && !hushed : prefs.music.on;
+function lofi(k) { const on = k ? true : !musical(); if (k) prefs.music.station = k; if (tied()) { if (on && !(timer.running && timer.phase === 'focus')) prefs.timer.music = false; hushed = !on; } prefs.music.on = on; if (on && prefs.mute) prefs.mute = false; if (on && !prefs.music.volume) prefs.music.volume = 45; keep(); apply(); mix(); if (prefs.panel === 'sounds' || prefs.panel === 'room') pane(); }
+
+/* ── Desk: a timer, and company ──────────────────────────── */
+const count = { note: null, all: 0, n: 0 }; function tally(all) { if (count.note === note) count.n += all - count.all; count.note = note; count.all = all; return all; }
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`, today = () => { const d = new Date().toDateString(); if (prefs.made.day !== d) prefs.made = { day: d, rounds: 0, words: 0 }; return prefs.made; };
+const timer = new Timer(prefs.timer, {
+  tick: tock, change(why) {
+    if (why === 'start' && timer.phase === 'focus' && timer.now === timer.length) { count.n = 0; hushed = false; } sound.quiet('alarm', { ms: timer.running ? timer.now : 0 }); if (why !== 'pause') pet.rest(timer.running && timer.phase !== 'focus'); tock(); mix(); if (prefs.panel === 'room' || prefs.panel === 'sounds') pane();
+  },
+  turn(was, is, finished, going) {
+    if (!finished) return; if (prefs.timer.chime && !prefs.mute) sound.chime(was === 'focus'); const go = going ? [] : [is === 'focus' ? 'Start writing' : 'Start the break', () => timer.start()];
+    if (was === 'focus') { const n = Math.max(0, count.n), m = today(); m.rounds++; m.words += n; keep(); toast(`${is === 'long' ? 'Take a long break.' : 'Take a break.'}${n ? ` You wrote ${plural(n, 'word')}.` : ''}`, ...go); } else toast('Break’s over.', ...go);
+  },
+});
+function tock() {
+  const on = timer.started, t = clock(timer.now), c = $('clock'); c.hidden = !on; if (on) { c.classList.toggle('off', !timer.running); c.replaceChildren(h('span', {}, timer.running ? PHASES[timer.phase] : 'Paused'), h('b', {}, t)); c.setAttribute('aria-label', `${PHASES[timer.phase]}, ${t} left`); } const big = $('t-time'); if (big) { big.textContent = t; $('t-run').style.transform = `scaleX(${1 - timer.now / timer.length})`; }
+}
+const pet = new Pet($('pet'), {
+  room: () => { const w = $('desk').clientWidth, edge = dealing || ed.typewriter ? w - 190 : (w + (shape.w || 0)) / 2 - (shape.right || 0) + 14; return [Math.max(20, Math.min(edge, w - 120)), w - 16]; },
+  css: (k) => { const l = look(); return k === 'accent' ? l.accent : shape.sheet || l.picture ? l.desk : l.paper; }, moving,
+  says: (name, x) => { const t = $('pet').querySelector('.tag') || $('pet').appendChild(h('span.tag')); t.textContent = name; t.style.left = x + 'px'; t.getAnimations().forEach((a) => a.cancel()); t.animate([{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration: 2200 }); },
+});
+const adopt = () => pet.wear(prefs.pet.kind, prefs.pet.coat, prefs.pet.name);
+function room() {
+  const T = prefs.timer, m = today(), len = (k, label, max) => row(label, number(label, T[k], 1, max, 1, 'min', (v) => { T[k] = v; keep(); tock(); }));
+  const rounds = h('span.rounds', { 'aria-label': `Round ${timer.done % T.every + 1} of ${T.every}`, role: 'img' }, Array.from({ length: T.every }, (_, i) => h('i' + (i < timer.done ? '.done' : ''))));
+  const card = (k, name) => { const c = h('canvas', { width: 168, height: 108, 'aria-hidden': 'true' }); if (PETS[k]) { const g = c.getContext('2d'), z = k === 'sparrow' ? 2.5 : 1.7; g.setTransform(z, 0, 0, z, k === 'sparrow' ? 78 : k === 'dog' ? 72 : 68, 95); draw(g, k, still(k, 'sit'), colours(prefs.pet.coat, (q) => q === 'accent' ? look().accent : look().paper)); } return h('button.petc', { role: 'radio', 'aria-checked': String(prefs.pet.kind === k), onclick: () => { prefs.pet.kind = k; keep(); adopt(); pane(); } }, c, h('span', {}, name)); };
+  const swatch = (k, name) => h('button.coat', { role: 'radio', 'aria-checked': String(prefs.pet.coat === k), 'aria-label': name, title: name, style: `--c:${colours(k, () => look().paper).coat}`, onclick: () => { prefs.pet.coat = k; keep(); adopt(); pane(); } });
+  return [
+    h('section.time', {}, h('div.t-top', {}, h('h2', {}, PHASES[timer.phase]), rounds), h('div', { id: 't-time', role: 'timer' }, clock(timer.now)), h('div.t-bar', {}, h('i', { id: 't-run', style: `transform:scaleX(${1 - timer.now / timer.length})` })),
+      h('div.acts', {}, h('button.btn.main', { onclick: () => timer.toggle() }, timer.running ? 'Pause' : timer.started ? 'Carry on' : timer.phase === 'focus' ? 'Start writing' : 'Start the break'), h('button.btn', { onclick: () => timer.skip() }, timer.phase === 'focus' ? 'Skip to break' : 'Skip the break'), (timer.started || timer.done > 0 || timer.phase !== 'focus') && h('button.btn', { onclick: () => timer.reset() }, 'Reset')),
+      m.rounds > 0 && h('p.say', {}, `Today: ${plural(m.rounds, 'round')}${m.words ? `, ${plural(m.words, 'word')}` : ''}.`)),
+    group('Timing', len('focus', 'Writing', 180), len('short', 'Break', 60), len('long', 'Long break', 120), row('Long break after', number('Rounds before a long break', T.every, 2, 8, 1, 'rounds', (v) => { T.every = v; keep(); pane(); })), toggle('Move on by itself', T.auto, (v) => { T.auto = v; keep(); }, 'Starts the next break or round for you'), toggle('Chime', T.chime, (v) => { T.chime = v; keep(); if (v) sound.chime(false); }), toggle('Lo-fi while you write', T.music, (v) => { T.music = v; hushed = false; keep(); mix(); }, 'Stops for breaks')),
+    group('Pet', h('div.pets', { role: 'radiogroup', 'aria-label': 'Pet' }, card('none', 'None'), Object.entries(PETS).map(([k, n]) => card(k, n))), prefs.pet.kind !== 'none' && [row('Colour', h('span.coats', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COATS).map(([k, n]) => swatch(k, n)))), row('Name', h('input.text', { value: prefs.pet.name, maxLength: 24, 'aria-label': 'Pet’s name', placeholder: 'No name yet', onchange: (e) => { prefs.pet.name = e.target.value.trim(); keep(); adopt(); } }))], h('p.say', {}, prefs.pet.kind === 'none' ? 'Some company at the foot of the page. It keeps still while you type.' : 'It keeps still while you type, wanders on breaks, and sleeps if you’re away. Click it to say hello.')),
+  ].flat(Infinity).filter(Boolean);
 }
 
 /* ── Start ───────────────────────────────────────────────── */
@@ -488,14 +533,15 @@ async function start() {
   $('app').classList.remove('waiting'); $('lib').textContent = lib.name; await attempt('Couldn’t read your library', refresh);
   const notes = entries.filter((e) => e.type === 'note'), p = notes.find((e) => e.path === prefs.last) || [...notes].sort((a, b) => b.mtime - a.mtime)[0]; p ? await open(p.path) : chrome();
 }
-store.on('command', run); if (desktop) addEventListener('resize', () => root.classList.toggle('full', innerHeight >= screen.height));
+store.on('command', run); store.on('alarm', () => timer.ring()); if (desktop) addEventListener('resize', () => root.classList.toggle('full', innerHeight >= screen.height));
 store.on('changed', async () => { if (!lib) return; await refresh(); if (note && !saving && !entries.some((e) => e.path === note)) { if (!dirty) { const gone = stem(note); shut(); toast(`“${gone}” was moved or deleted by another app`); } } else if (!saving && !dirty) await resync(); });
 store.on('flush', async () => { if (note) prefs.pos[note] = ed.view.state.selection.main.head; keepNow(); await save(); store.flushed(); });
 addEventListener('pagehide', () => { if (note) prefs.pos[note] = ed.view.state.selection.main.head; keepNow(); if (!desktop) save(); });
 addEventListener('blur', () => dirty && save()); nightfall.addEventListener('change', () => { if (prefs.follow) { apply(); paginate(); } });
-frame(); sidebar(); apply(); chrome(); pane();
+frame(); sidebar(); apply(); adopt(); chrome(); pane();
 new ResizeObserver(() => { apply(); clearTimeout(pageTimer); pageTimer = setTimeout(paginate, 120); }).observe($('desk'));
 (async () => {
   await Promise.all(Object.values(FONTS).map((f) => document.fonts.load(`18px ${f.css}`).catch(() => {}))); lib = await store.info(); lib ? await start() : firstRun(await store.suggested().catch(() => null)); apply(); paginate(); root.dataset.ready = '1';
   shelf = await media().shelf().catch(() => shelf); if (BOARDS[prefs.board] || shelf.keys.includes(prefs.board)) await sound.use(prefs.board).catch(() => {}); else prefs.board = 'typewriter'; mix(); installed = await store.fonts().catch(() => []); if (prefs.panel) pane();
+  if (returning && prefs.seen < 5 && lib) toast('New: a writing timer, lo-fi and pets', 'Show me', () => openPanel('room')); prefs.seen = 5; keep();
 })();

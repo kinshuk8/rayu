@@ -3,6 +3,7 @@
 import { desktop, call } from './store.js';
 export const BOARDS = { typewriter: 'Typewriter', thock: 'Thock', click: 'Click', soft: 'Soft' };
 export const NOISES = { rain: 'Rain', waves: 'Waves', fire: 'Fire', train: 'Train', garden: 'Garden', night: 'Crickets', deep: 'Deep', fan: 'Fan', brown: 'Brown noise', pink: 'Pink noise' };
+export const MUSIC = { dusk: ['Dusk', 'Slow drums and warm keys'], sunday: ['Sunday', 'A little brighter and quicker'], tape: ['Slow tape', 'No drums, just drifting chords'] };
 const ROWS = ['`1234567890-=', 'qwertyuiop[]\\', "asdfghjkl;'", 'zxcvbnm,./'], PAN = {};
 ROWS.forEach((r, y) => [...r].forEach((c, x) => { PAN[c] = Math.max(-1, Math.min(1, (x + y * .35 - 5.6) / 6)) * .42; })); PAN.Backspace = PAN.Enter = .42; PAN.Tab = -.42;
 
@@ -15,7 +16,7 @@ function preview() {
   const start = () => { if (ctx) return; wake(); for (const id in want) if (want[id]) layer(id, id.replace(/^file:/, ''), id.startsWith('file:'), want[id]); }; addEventListener('pointerdown', start, true); addEventListener('keydown', start, true);
   return {
     strike: ({ board, part, pan, gain }) => { wake(); const j = part === 'enter' ? 0 : Math.random() - .5, pk = packs[board]; if (pk) { if (part === 'up') return; return play(pk[Math.floor(Math.random() * pk.length)], 0, 4, pan, gain * (1 + j * .3), 1 + j * .03); } const id = `${board}-${part}-${Math.floor(Math.random() * count[part])}`; if (map?.[id]) play(buf, ...map[id], pan, gain * (1 + j * .3), 1 + j * .07); },
-    bell: () => { wake(); if (map) play(buf, ...map.bell, .2, 1, 1); }, key_volume: ({ value }) => { vol = value; if (out) out.gain.value = vol ** 1.6; }, key_pack: async () => {}, noise: ({ name, own, volume }) => layer((own ? 'file:' : '') + name, name, own, volume),
+    bell: () => { wake(); if (map) play(buf, ...map.bell, .2, 1, 1); }, chime: ({ rest }) => { wake(); if (!map) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = .7; s.connect(g).connect(wake.lim); s.start(0, ...map[`chime-${rest}`]); }, alarm() {}, key_volume: ({ value }) => { vol = value; if (out) out.gain.value = vol ** 1.6; }, key_pack: async () => {}, noise: ({ name, own, volume }) => layer((own ? 'file:' : '') + name, name, own, volume),
     shelf: async () => ({ keys: Object.keys(packs), loops: Object.keys(files.loops), pictures: Object.keys(files.pictures) }),
     add: async (kind, name, bytes, pack) => { if (kind === 'pictures') { files.pictures[name] = URL.createObjectURL(new Blob([bytes])); return name; } wake(); let b; try { b = await ctx.decodeAudioData(bytes.buffer.slice(0)); } catch { throw new Error('That file couldn’t be played'); } if (kind === 'keys') { (packs[pack] ||= []).push(b); return pack; } files.loops[name] = b; return name; },
     remove: async (kind, name) => { if (kind === 'keys') delete packs[name]; else delete files[kind][name]; }, url: (n) => files.pictures[n] || '',
@@ -26,6 +27,7 @@ export class Sound {
   quiet(cmd, a) { this.send(cmd, a).catch(() => {}); }
   strike(part, key = '', gain = 1, board = this.board) { this.quiet('strike', { board, part, pan: PAN[key] ?? 0, gain }); }
   bell() { if (this.on) this.quiet('bell', {}); }
+  chime(rest) { this.quiet('chime', { rest }); }
   volume(v) { if (v !== this.v) this.quiet('key_volume', { value: this.v = v }); }
   async use(board) { this.board = board; if (!BOARDS[board] && this.pack !== board) { await this.send('key_pack', { name: board }); this.pack = board; } }
   /** `mix`: { 'rain': 40, 'file:Street.mp3': 20 } */
