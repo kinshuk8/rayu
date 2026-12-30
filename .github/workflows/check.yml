@@ -1,22 +1,19 @@
-name: Look at the Mac installer
+name: Look at the Mac app
 on: { push: { branches: [installer-check] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install dmgbuild==2.0.0
-          curl -sSLo /tmp/r.dmg https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg
-          hdiutil attach /tmp/r.dmg -nobrowse >/dev/null; mkdir /tmp/a; ditto "/Volumes/Rāyu/Rāyu.app" "/tmp/a/Rāyu.app"; hdiutil detach "/Volumes/Rāyu" -force >/dev/null
-          app="$(ls -d /tmp/a/*.app)"
-          for n in 1 2 3; do rm -f /tmp/n.dmg; /tmp/v/bin/dmgbuild -s installer/dmg.py -D app="$app" "Rāyu" /tmp/n.dmg >/dev/null && echo BUILT; done
-          hdiutil attach /tmp/n.dmg -nobrowse >/dev/null
-          /tmp/v/bin/python -c "
-          from ds_store import DSStore; from mac_alias import Alias
-          with DSStore.open('/Volumes/Rāyu/.DS_Store','r') as d:
-              a=Alias.from_bytes(d['.']['icvp']['backgroundImageAlias']).target; print('ALIAS',ascii(a.posix_path),a.cnid_path)"
-          open "/Volumes/Rāyu"; sleep 9; screencapture -x /tmp/n.png; sips -Z 1300 -s format jpeg -s formatOptions 60 /tmp/n.png --out /tmp/n.jpg >/dev/null
-          echo "PIC-new-BEGIN"; base64 -b 180 -i /tmp/n.jpg; echo "PIC-new-END"
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd /tmp; gh run download 52824963166 -R kinshuk8/rayu -n Rayu-Mac.dmg; hdiutil attach Rayu-Mac.dmg -nobrowse >/dev/null; ditto "/Volumes/Rāyu/Rāyu.app" "/Applications/Rāyu.app"
+          defaults read "/Applications/Rāyu.app/Contents/Info.plist" CFBundleShortVersionString | sed 's/^/VERSION /'
+          mkdir -p notes "$HOME/Library/Application Support/app.rayu.writer"; printf '# The river\n\n' > "notes/The river.md"; echo '{"library":"/tmp/notes"}' > "$HOME/Library/Application Support/app.rayu.writer/rayu.json"
+          pic() { screencapture -x $1.png; sips -Z 1500 -s format jpeg -s formatOptions 60 $1.png --out $1.jpg >/dev/null; echo "PIC-$1-BEGIN"; base64 -b 180 -i $1.jpg; echo "PIC-$1-END"; }
+          key() { osascript -e "tell application \"System Events\" to $1" 2>&1 | sed 's/^/KEYS /'; sleep 1; }
+          open "/Applications/Rāyu.app"; sleep 12; key 'keystroke "d" using {command down, shift down}'; sleep 1; pic one 2>/dev/null
+          key 'keystroke "u" using {command down, shift down}'; key 'keystroke "j" using {command down, shift down}'
+          osascript -e 'tell application "System Events" to tell process "rayu" to get {position, size} of window 1' 2>&1 | sed 's/^/WIN /'
+          sleep 3; ps -Ao %cpu,comm | grep -i "rayu\|WebKit" | sed 's/^/CPU /'; pic two 2>/dev/null
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i rayu | sed 's/^/CRASH /' || true
