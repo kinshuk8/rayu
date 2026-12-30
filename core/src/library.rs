@@ -37,6 +37,8 @@ fn plain(e: io::Error) -> String {
 fn ext(p: &str) -> String { Path::new(p).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default() }
 fn is_note(p: &str) -> bool { NOTE.contains(&ext(p).as_str()) }
 fn is_image(p: &str) -> bool { IMAGE.contains(&ext(p).as_str()) }
+/// Windows apps end lines with \r\n and may start a file with a byte order mark. The editor counts neither.
+fn even(t: String) -> String { if t.contains('\r') || t.starts_with('\u{feff}') { t.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n") } else { t } }
 fn base(p: &str) -> &str { p.rsplit('/').next().unwrap_or(p) }
 fn dir_of(p: &str) -> &str { p.rfind('/').map_or("", |i| &p[..i]) }
 fn join(dir: &str, name: &str) -> String { if dir.is_empty() { name.into() } else { format!("{dir}/{name}") } }
@@ -88,7 +90,7 @@ impl Library {
     pub fn read(&self, rel: &str) -> Res<Note> {
         let f = self.note(rel)?;
         let bytes = fs::read(&f).map_err(plain)?;
-        let text = String::from_utf8(bytes).map_err(|_| "This file isn’t UTF-8 text, so Rāyu left it alone".to_string())?;
+        let text = String::from_utf8(bytes).map_err(|_| "This file isn’t UTF-8 text, so Rāyu left it alone".to_string()).map(even)?;
         Ok(Note { text, mtime: stamp(&fs::metadata(&f).map_err(plain)?) })
     }
 
@@ -169,7 +171,7 @@ impl Library {
         let mut cache = self.cache.lock().unwrap(); let (mut out, mut seen) = (vec![], HashSet::new());
         for n in self.list()?.into_iter().filter(|e| e.kind == "note") {
             seen.insert(n.path.clone());
-            if cache.get(&n.path).is_none_or(|c| c.0 != n.mtime) { let Ok(t) = fs::read_to_string(self.abs(&n.path)?) else { continue }; cache.insert(n.path.clone(), (n.mtime, t)); }
+            if cache.get(&n.path).is_none_or(|c| c.0 != n.mtime) { let Ok(t) = fs::read_to_string(self.abs(&n.path)?) else { continue }; cache.insert(n.path.clone(), (n.mtime, even(t))); }
             out.push((n.path.clone(), cache[&n.path].1.clone()));
         }
         cache.retain(|k, _| seen.contains(k)); Ok(out)
@@ -225,6 +227,10 @@ mod tests {
         assert_eq!(l.create("", "Draft", "one", false).unwrap(), "Draft.md"); assert_eq!(l.create("", "Draft", "", false).unwrap(), "Draft 2.md");
         let r = l.read("Draft.md").unwrap(); assert!(!l.write("Draft.md", "two", Some(r.mtime)).unwrap().conflict);
         assert_eq!(l.read("Draft.md").unwrap().text, "two"); assert_eq!(fs::read_dir(&l.root).unwrap().count(), 2, "no temp files left");
+    }
+    #[test] fn reads_windows_files() {
+        let (_d, l) = fresh(); fs::write(l.root.join("W.md"), "\u{feff}# One\r\n\r\ntwo words\r\n").unwrap();
+        assert_eq!(l.read("W.md").unwrap().text, "# One\n\ntwo words\n"); assert_eq!(l.search("words").unwrap()[0].pos, 11);
     }
     #[test] fn keeps_both_versions() {
         let (_d, l) = fresh(); l.create("", "A", "start", false).unwrap(); let r = l.read("A.md").unwrap();
