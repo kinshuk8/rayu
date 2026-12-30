@@ -1,0 +1,23 @@
+name: Look at the Mac installer
+on: { push: { branches: [installer-check] } }
+permissions: { contents: read }
+jobs:
+  look:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install dmgbuild==2.0.0
+          A="/tmp/Rāyu.app"; mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"; cp app/icons/icon.icns "$A/Contents/Resources/"; printf '#!/bin/sh\n' > "$A/Contents/MacOS/rayu"; chmod +x "$A/Contents/MacOS/rayu"
+          plutil -create xml1 "$A/Contents/Info.plist"; for kv in CFBundleExecutable=rayu CFBundleIconFile=icon.icns CFBundleIdentifier=check.rayu CFBundlePackageType=APPL; do plutil -insert "${kv%%=*}" -string "${kv#*=}" "$A/Contents/Info.plist"; done
+          sw_vers
+          for w in old new; do
+            [ $w = old ] && S=check/old.py || S=installer/dmg.py
+            /tmp/v/bin/dmgbuild -s $S -D app="$A" "Rāyu" /tmp/$w.dmg >/dev/null
+            hdiutil attach /tmp/$w.dmg -nobrowse >/dev/null; open "/Volumes/Rāyu"; sleep 9
+            timeout 20 osascript -e 'tell application "Finder" to get {name, position} of every item of front window' || true
+            screencapture -x /tmp/$w.png; sips -Z 1300 -s format jpeg -s formatOptions 60 /tmp/$w.png --out /tmp/$w.jpg >/dev/null
+            echo "PIC-$w-BEGIN"; base64 -b 180 -i /tmp/$w.jpg; echo "PIC-$w-END"
+            timeout 20 osascript -e 'tell application "Finder" to close every window' || true; hdiutil detach "/Volumes/Rāyu" -force >/dev/null
+          done
