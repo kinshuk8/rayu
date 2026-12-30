@@ -118,4 +118,4 @@ The website in `site/` updates itself on every push to `main`.
 
 ## Licence
 
-MIT. The bundled fonts (Courier Prime, iA Writer Quattro, Literata, Atkinson Hyperlegible Next, JetBrains Mono, IM Fell English, Tiro Telugu) are under the SIL Open Font License.
+MIT. The bundled fonts (Courier Prime, iA Writer Quattro, Literata, Atkinson Hyperlegible Next, JetBrains Mono, IM Fell English, Tiro Telugu, and Suravaram on the website) are under the SIL Open Font License.
