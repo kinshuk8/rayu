@@ -1,4 +1,4 @@
-name: Look at the Mac app
+name: Look at the Mac installer
 on: { push: { branches: [installer-check] } }
 permissions: { contents: read }
 jobs:
@@ -6,17 +6,17 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [macos-15-intel] } }
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@v4
       - run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install dmgbuild==2.0.0
           curl -sSLo /tmp/r.dmg https://github.com/kinshuk8/rayu/releases/latest/download/Rayu-Mac.dmg
-          hdiutil attach /tmp/r.dmg -nobrowse >/dev/null; ditto "/Volumes/Rāyu/Rāyu.app" "/Applications/Rāyu.app"
-          codesign --verify --deep --strict "/Applications/Rāyu.app" && echo SIGNOK
-          pic() { screencapture -x /tmp/$1.png; sips -Z 1300 -s format jpeg -s formatOptions 60 /tmp/$1.png --out /tmp/$1.jpg >/dev/null; echo "PIC-$1-BEGIN"; base64 -b 180 -i /tmp/$1.jpg; echo "PIC-$1-END"; }
-          mkdir -p /tmp/notes "$HOME/Library/Application Support/app.rayu.writer"; printf '# The river\n\n' > "/tmp/notes/The river.md"
-          echo '{"library":"/tmp/notes"}' > "$HOME/Library/Application Support/app.rayu.writer/rayu.json"
-          open "/Applications/Rāyu.app"; sleep 12
-          osascript -e 'tell application "System Events" to key code 125 using command down' 2>&1 | sed 's/^/KEYS /'
-          osascript -e 'tell application "System Events" to keystroke "He was right about the clock, and wrong about the river. "' 2>&1 | sed 's/^/KEYS /'; sleep 4; pic one 2>/dev/null
-          osascript -e 'tell application "Rāyu" to quit' 2>&1 | sed 's/^/KEYS /'; sleep 5; pgrep -lf MacOS/rayu | sed 's/^/STILL /' || true
-          sed 's/^/FILE /' "/tmp/notes/The river.md"; echo; ls -A /tmp/notes | sed 's/^/LIST /'
-          open "/Applications/Rāyu.app"; sleep 8; pic two 2>/dev/null
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i rayu | sed 's/^/CRASH /' || true
+          hdiutil attach /tmp/r.dmg -nobrowse >/dev/null; mkdir /tmp/a; ditto "/Volumes/Rāyu/Rāyu.app" "/tmp/a/Rāyu.app"; hdiutil detach "/Volumes/Rāyu" -force >/dev/null
+          app="$(ls -d /tmp/a/*.app)"
+          for n in 1 2 3; do rm -f /tmp/n.dmg; /tmp/v/bin/dmgbuild -s installer/dmg.py -D app="$app" "Rāyu" /tmp/n.dmg >/dev/null && echo BUILT; done
+          hdiutil attach /tmp/n.dmg -nobrowse >/dev/null
+          /tmp/v/bin/python -c "
+          from ds_store import DSStore; from mac_alias import Alias
+          with DSStore.open('/Volumes/Rāyu/.DS_Store','r') as d:
+              a=Alias.from_bytes(d['.']['icvp']['backgroundImageAlias']).target; print('ALIAS',ascii(a.posix_path),a.cnid_path)"
+          open "/Volumes/Rāyu"; sleep 9; screencapture -x /tmp/n.png; sips -Z 1300 -s format jpeg -s formatOptions 60 /tmp/n.png --out /tmp/n.jpg >/dev/null
+          echo "PIC-new-BEGIN"; base64 -b 180 -i /tmp/n.jpg; echo "PIC-new-END"
