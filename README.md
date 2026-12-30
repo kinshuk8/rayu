@@ -107,7 +107,7 @@ Rust handles files, search, audio, fonts and windows. The page is drawn by the w
 | `ui/themes.js` | The themes. Copy one to add your own |
 | `ui/fountain.js` | Screenplay reading, page layout, PDF and .fdx |
 
-`npm test` checks files, sound and screenplay pages. `test/app_e2e.py` drives the real app on Linux.
+`npm test` checks files, sound, the timer and screenplay pages, including long random runs. `test/app_e2e.py` drives the real app on Linux, `test/app_stress.py` mistreats it, and `test/monkey.py` uses the browser version at random.
 
 ## Saving
 

@@ -85,7 +85,7 @@ kbd{font:inherit;color:var(--soft)}#print{display:none}
 #editor{flex:1;min-height:0;position:relative;overflow:hidden}
 .cm-editor{height:100%;outline:0!important;background:none}
 .cm-editor .cm-scroller{font-family:var(--font);font-size:var(--px);line-height:var(--lead);overflow:hidden auto;font-variant-ligatures:none}
-.cm-editor .cm-content{width:var(--w);min-width:0!important;max-width:none;flex:none;margin:0 auto;padding:var(--top) var(--right) 45vh var(--left);caret-color:transparent;user-select:text;-webkit-user-select:text;tab-size:4;overflow-wrap:anywhere;word-break:normal}
+.cm-editor .cm-content{width:var(--w);min-width:0!important;max-width:none;flex:none!important;margin:0 auto;padding:var(--top) var(--right) 45vh var(--left);caret-color:transparent;user-select:text;-webkit-user-select:text;tab-size:4;overflow-wrap:anywhere;word-break:normal}
 .sheet .cm-editor .cm-content,.picture .cm-editor .cm-content{background:var(--paper);box-shadow:0 0 0 1px rgb(0 0 0/.07),0 1px 3px rgb(0 0 0/.1),0 8px 28px rgb(0 0 0/.1);margin-top:6px;min-height:calc(100% - 6px)}
 .cm-editor .cm-line{padding:0}
 .fixed .cm-editor .cm-content{margin-top:46vh;padding-bottom:52vh}.fixed:not(.sheet) .cm-editor .cm-content{margin-top:0;padding-top:46vh}

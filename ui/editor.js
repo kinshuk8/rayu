@@ -85,7 +85,7 @@ export class Editor {
     while (a < max && old[a] === text[a]) a++; while (z < max - a && old[old.length - 1 - z] === text[text.length - 1 - z]) z++;
     this.view.dispatch({ changes: { from: a, to: old.length - z, insert: text.slice(a, text.length - z) } });
   }
-  get text() { return this.view.state.doc.toString(); }
+  get text() { const d = this.view.state.doc; if (this.of !== d) { this.of = d; this.whole = d.toString(); } return this.whole; } // the same text is asked for many times between keystrokes
   reconfigure() { this.view.dispatch({ effects: [this.look.reconfigure(this.lookExt()), this.cfg.reconfigure(this.config()), this.spell.reconfigure(this.spellAttr())] }); }
   /** Hold the line being typed at a fixed height, and feed the page to meet it. */
   center(now) {

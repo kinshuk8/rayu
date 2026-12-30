@@ -11,6 +11,7 @@ import { THEMES, BASE, FONTS, PAPERS, LETTERS, CARETS, FOCUS, fontCSS } from './
 import { isScript, layout as pagesOf, pdf, fdx, scriptHTML, facts, ELEMENTS } from './fountain.js';
 import { proseBreaks } from './pages.js';
 import { cards, split, join } from './cards.js';
+import { mend } from './mend.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -25,7 +26,7 @@ const prefs = {
   side: innerWidth > 760, panel: null, group: '', sort: 'recent', last: null, pos: {}, targets: {}, closed: {},
 };
 let returning = false;
-try { const was = JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')); if (was) { returning = true; for (const k of ['music', 'timer', 'made', 'pet']) was[k] = { ...prefs[k], ...was[k] }; Object.assign(prefs, was); } } catch { /* defaults are fine */ }
+try { const was = JSON.parse(localStorage.getItem('rayu.prefs') || localStorage.getItem('platen.prefs.v3')); returning = !!was; Object.assign(prefs, mend(prefs, was, { base: BASE, papers: PAPERS, letters: LETTERS, carets: CARETS, focus: FOCUS, themes: THEMES, pets: PETS, coats: COATS, music: MUSIC })); } catch { /* defaults are fine */ }
 let prefTimer;
 const keep = () => { clearTimeout(prefTimer); prefTimer = setTimeout(keepNow, 200); };
 const keepNow = () => { try { localStorage.setItem('rayu.prefs', JSON.stringify(prefs)); } catch { /* storage is off */ } };
@@ -170,26 +171,29 @@ async function folder() {
 
 /* ── Library: folders, then the sheets in one of them ────── */
 let treeEl, sheetsEl, dragging = null, peeks = new Map();
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), STEP = 60; let shown = STEP, drawn = '', total = 0; // a long list is drawn as far as you've scrolled
+const more = () => { if (shown >= total) return false; shown += STEP; sheets(); return true; };
 const inGroup = (p) => !prefs.group || p.startsWith(prefs.group + '/');
 function sidebar() {
   treeEl = h('div', { id: 'tree', role: 'tree', 'aria-label': 'Folders' }); sheetsEl = h('div', { id: 'list', role: 'listbox', 'aria-label': 'Sheets' });
   sidebar.accept = (el, dir) => { el.ondragover = (e) => { if (dragging == null) return; e.preventDefault(); e.stopPropagation(); el.classList.add('drop'); }; el.ondragleave = () => el.classList.remove('drop'); el.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('drop'); if (dragging) move(dragging, dir); dragging = null; }; };
   const walkKeys = (el, extra) => (e) => {
     const rows = [...el.querySelectorAll('[data-path]')], i = rows.indexOf(document.activeElement); if (i < 0) return; const p = rows[i].dataset.path;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); rows[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); } else if (extra(e, rows[i], p)) e.preventDefault();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (e.key === 'ArrowDown' && el === sheetsEl && i === rows.length - 1 && more()) return el.querySelectorAll('[data-path]')[i + 1]?.focus(); rows[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus(); } else if (extra(e, rows[i], p)) e.preventDefault();
     else if (p && e.key === 'F2') { e.preventDefault(); editRow(p); } else if (p && ((e.key === 'Backspace' && e.metaKey) || e.key === 'Delete')) { e.preventDefault(); trash(p); }
   };
   treeEl.onkeydown = walkKeys(treeEl, (e, r, p) => { const want = { ArrowRight: 'false', ArrowLeft: 'true' }[e.key]; if (want && r.ariaExpanded === want) { fold(p); return true; } if (e.key === 'ArrowRight') { sheetsEl.querySelector('[data-path]')?.focus(); return true; } });
+  sheetsEl.onscroll = () => { if (sheetsEl.scrollTop + sheetsEl.clientHeight * 2 > sheetsEl.scrollHeight) more(); };
   sheetsEl.onkeydown = walkKeys(sheetsEl, (e) => { if (e.key === 'ArrowLeft') { treeEl.querySelector('.open')?.focus(); return true; } });
   const plus = (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['New note', () => create(prefs.group)], ['New screenplay', () => create(prefs.group, undefined, true)], ['New folder', folder]]); };
   $('side').replaceChildren(h('div', { id: 'groups' }, h('div.side-top'), h('button.find', { onclick: () => palette() }, icon('search', 15), 'Find', h('kbd', {}, keyName('⌘K'))), treeEl, h('div.side-foot', {}, h('button.lib', { id: 'lib', onclick: desktop ? () => run('library') : null, title: desktop ? 'Change library folder' : 'Notes in this preview stay in your browser' }))),
-    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl));
+    h('div', { id: 'sheets' }, h('div.sheets-top', {}, h('button.where', { id: 'where', title: 'Choose a folder', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [['All sheets', () => pickGroup('')], ...entries.filter((x) => x.type === 'folder').map((x) => [x.path.replaceAll('/', ' › '), () => pickGroup(x.path)])]); } }), h('button.ib', { title: 'Sort', 'aria-label': 'Sort sheets', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [[`${prefs.sort === 'recent' ? '✓ ' : ''}Newest first`, () => { prefs.sort = 'recent'; shown = STEP; keep(); sheets(); }], [`${prefs.sort === 'name' ? '✓ ' : ''}By name`, () => { prefs.sort = 'name'; shown = STEP; keep(); sheets(); }]]); } }, icon('sort')), h('button.ib', { title: 'New', 'aria-label': 'New note or screenplay', onclick: plus }, icon('pen'))), sheetsEl));
 }
 const fold = (p) => { prefs.closed[p] ? delete prefs.closed[p] : prefs.closed[p] = 1; keep(); tree(); };
-function pickGroup(p) { prefs.group = p; keep(); tree(); sheetsEl.scrollTop = 0; if (moving()) sheetsEl.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' }); }
+function pickGroup(p) { shown = STEP; prefs.group = p; keep(); tree(); sheetsEl.scrollTop = 0; if (moving()) sheetsEl.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' }); }
 function tree() {
   if (!treeEl) return; const had = treeEl.contains(document.activeElement) ? document.activeElement.dataset.path : null, top = treeEl.scrollTop; if (prefs.group && !entries.some((e) => e.path === prefs.group)) prefs.group = '';
-  const dirs = (dir) => entries.filter((e) => e.type === 'folder' && dirOf(e.path) === dir).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' })), count = (d) => entries.filter((e) => e.type === 'note' && (!d || e.path.startsWith(d + '/'))).length;
+  const dirs = (dir) => entries.filter((e) => e.type === 'folder' && dirOf(e.path) === dir).sort((a, b) => byName.compare(a.path, b.path)), count = (d) => entries.filter((e) => e.type === 'note' && (!d || e.path.startsWith(d + '/'))).length;
   const row = (path, name, depth, kids, e) => { const r = h('button.row' + (path === (prefs.group || '') ? '.open' : ''), { role: 'treeitem', draggable: !!path, 'data-path': path, 'aria-level': depth + 1, 'aria-selected': String(path === (prefs.group || '')), 'aria-expanded': kids ? String(!prefs.closed[path]) : null, style: `padding-left:${6 + depth * 14}px`, onclick: () => pickGroup(path), ondblclick: () => path && editRow(path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); if (e) rowMenu(ev, e); }, ondragstart: (ev) => { dragging = path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', path); }, ondragend: () => { dragging = null; } },
     h('span.tw', { onclick: (ev) => { if (kids) { ev.stopPropagation(); fold(path); } }, ondblclick: (ev) => ev.stopPropagation() }, kids ? icon('chev', 12) : null), icon(path ? 'folder' : 'stack', 15), h('span', {}, name), h('small', {}, String(count(path)))); sidebar.accept(r, path); return r; };
   const out = [row('', 'All sheets', 0, false)], walk = (dir, depth) => { for (const e of dirs(dir)) { const kids = dirs(e.path).length > 0; out.push(row(e.path, e.path.split('/').pop(), depth, kids, e)); if (kids && !prefs.closed[e.path]) walk(e.path, depth + 1); } }; walk('', 0);
@@ -203,13 +207,15 @@ function gist(text, path) {
 const DAY = 864e5, when = (ms) => { const d = new Date(ms), now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); return ms >= mid ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ms >= mid - DAY ? 'Yesterday' : ms >= mid - DAY * 6 ? d.toLocaleDateString(undefined, { weekday: 'long' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }); };
 function sheets() {
   if (!sheetsEl) return; const had = sheetsEl.contains(document.activeElement) ? document.activeElement.dataset.path : null, top = sheetsEl.scrollTop; $('where').replaceChildren(h('span', {}, prefs.group ? prefs.group.split('/').pop() : 'All sheets'), icon('down', 12));
-  const all = entries.filter((e) => e.type === 'note' && inGroup(e.path)).sort(prefs.sort === 'name' ? (a, b) => stem(a.path).localeCompare(stem(b.path), undefined, { numeric: true, sensitivity: 'base' }) : (a, b) => b.mtime - a.mtime);
-  sheetsEl.replaceChildren(...(all.length ? all.map((e) => { const p = peeks.get(e.path), words = p?.words ?? 0; return h('button.entry' + (e.path === note ? '.open' : ''), { role: 'option', draggable: true, 'data-path': e.path, 'aria-selected': String(e.path === note), onclick: () => open(e.path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); rowMenu(ev, e); }, ondragstart: (ev) => { dragging = e.path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', e.path); }, ondragend: () => { dragging = null; } }, h('strong', {}, stem(e.path)), h('span.g', {}, p?.gist || 'Empty'), h('span.m', {}, h('span', {}, when(e.mtime)), isScript(e.path) && h('span', {}, 'Screenplay'), h('span', {}, `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`))); }) : [h('p.none', {}, prefs.group ? 'This folder is empty.' : 'Nothing here yet. Press the pencil to start writing.')]));
+  const all = entries.filter((e) => e.type === 'note' && inGroup(e.path)).sort(prefs.sort === 'name' ? (a, b) => byName.compare(stem(a.path), stem(b.path)) : (a, b) => b.mtime - a.mtime);
+  total = all.length; const part = all.slice(0, shown).map((e) => { const p = peeks.get(e.path); if (p && p.gist == null) p.gist = gist(p.text, e.path); return [e, p?.gist, p?.words ?? 0, when(e.mtime)]; });
+  const now = JSON.stringify([prefs.group, note, total, part.map(([e, ...x]) => [e.path, ...x])]); if (now === drawn) return; drawn = now;
+  sheetsEl.replaceChildren(...(all.length ? part.map(([e, g, n, at]) => h('button.entry' + (e.path === note ? '.open' : ''), { role: 'option', draggable: true, 'data-path': e.path, 'aria-selected': String(e.path === note), onclick: () => open(e.path), oncontextmenu: (ev) => { ev.preventDefault(); ev.stopPropagation(); rowMenu(ev, e); }, ondragstart: (ev) => { dragging = e.path; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-rayu', e.path); }, ondragend: () => { dragging = null; } }, h('strong', {}, stem(e.path)), h('span.g', {}, g || 'Empty'), h('span.m', {}, h('span', {}, at), isScript(e.path) && h('span', {}, 'Screenplay'), h('span', {}, `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`)))) : [h('p.none', {}, prefs.group ? 'This folder is empty.' : 'Nothing here yet. Press the pencil to start writing.')]));
   sheetsEl.scrollTop = top; if (had) sheetsEl.querySelector(`[data-path="${CSS.escape(had)}"]`)?.focus();
 }
-async function peek() { const l = await store.previews().catch(() => null); if (!l) return; peeks = new Map(l.map((p) => [p.path, { gist: gist(p.text, p.path), words: p.words }])); sheets(); }
+async function peek() { const l = await store.previews().catch(() => null); if (!l) return; peeks = new Map(l.map((p) => [p.path, { text: p.text, words: p.words }])); sheets(); }
 /** Keep the open sheet's entry in step with what's being typed, without redrawing the list. */
-function peekNow() { const r = note && sheetsEl?.querySelector(`[data-path="${CSS.escape(note)}"]`); if (!r) return; const g = gist(ed.text.slice(0, 900), note), n = words(ed.text); peeks.set(note, { gist: g, words: n }); r.querySelector('.g').textContent = g || 'Empty'; r.querySelector('.m').lastChild.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`; }
+function peekNow() { if (!note) return; const g = gist(ed.text.slice(0, 900), note), n = words(ed.text); peeks.set(note, { gist: g, words: n }); const r = sheetsEl?.querySelector(`[data-path="${CSS.escape(note)}"]`); if (!r) return; drawn = ''; r.querySelector('.g').textContent = g || 'Empty'; r.querySelector('.m').lastChild.textContent = `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`; }
 async function editRow(path) {
   if (entries.find((e) => e.path === path)?.type === 'note') { await open(path); $('title').focus(); $('title').select(); return; } // sheets are renamed where their name is
   const row = treeEl.querySelector(`[data-path="${CSS.escape(path)}"]`); if (!row) return;
@@ -248,7 +254,7 @@ function chrome() {
   $('title').value = note ? stem(note) : ''; $('title').hidden = !note; document.title = note ? `${stem(note)} – Rāyu` : 'Rāyu'; for (const i of ['b-cards', 'b-read', 'count', 'saved', 'element']) $(i).hidden = !note;
   $('empty').hidden = !!note; $('editor').hidden = !note || reading || dealing; $('reader').hidden = !note || !reading; $('b-read').setAttribute('aria-pressed', reading); $('b-cards').setAttribute('aria-pressed', dealing); counts(); state(); element();
 }
-const words = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
+const words = (t) => { if (t === words.of) return words.n; const n = countWords(t); if (t.length > 2000) { words.of = t; words.n = n; } return n; }, countWords = (t) => (t.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*)*/gu) || []).length;
 let pageStarts = null; const prefs_pages = () => pageStarts ? pageStarts.length + 1 : null;
 function counts() {
   if (!note) return; const { state: s } = ed.view, sel = s.selection.main, all = tally(words(ed.text)), goal = prefs.targets[note], c = $('count'), n = (x) => x.toLocaleString(); let where = '';
@@ -257,15 +263,15 @@ function counts() {
   c.replaceChildren(...[where && h('span', {}, where), h('span', {}, w), goal && sel.empty && h('span.goal', {}, h('i', { style: `transform:scaleX(${Math.min(1, all / goal)})` }))].filter(Boolean));
 }
 function element() { const e = $('element'), k = note && ed.isScript && ed.view.state.field(kinds, false)?.[ed.view.state.doc.lineAt(ed.view.state.selection.main.head).number - 1]; e.textContent = k ? ELEMENTS[k] : ''; e.title = k ? 'Press Tab to change what this line is' : ''; }
-let laterTimer; const later = () => { clearTimeout(laterTimer); laterTimer = setTimeout(() => { paginate(); counts(); peekNow(); outline(); if (dealing) deck.refresh(); }, 180); };
+let laterTimer, cost = 0; const later = () => { clearTimeout(laterTimer); laterTimer = setTimeout(() => { const t = performance.now(); refit(); paginate(); counts(); peekNow(); outline(); if (dealing) deck.refresh(); cost = performance.now() - t; }, Math.max(180, Math.min(1500, cost * 6))); }; // the longer the note, the longer the pause it waits for
 let quiet; function typing() { pet.typing(); document.body.classList.add('typing'); clearTimeout(quiet); quiet = setTimeout(() => document.body.classList.remove('typing'), 5000); }
 addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) document.body.classList.remove('typing'); });
 
 /* ── The page ────────────────────────────────────────────── */
-const MM = 96 / 25.4; let shape = {};
+const MM = 96 / 25.4; let shape = {}, gutter = 0; const numbersWide = () => document.querySelector('.cm-gutters')?.offsetWidth || 36, refit = () => { if (look().numbers && numbersWide() !== gutter) apply(); }; // line numbers widen at 10, 100, 1000
 /** Every measurement of the page, from the theme, the file and the window. */
 function measure() {
-  const l = look(), script = isScript(note), sheet = script || l.page !== 'none', wide = script ? PAPERS[prefs.scriptPage].w : l.page === 'custom' ? l.pw : PAPERS[l.page].w, room = $('desk').clientWidth - (sheet ? 28 : 0), z = sheet ? Math.max(.3, Math.min(l.zoom / 100, room > 0 ? room / (wide * MM) : 9)) : 1, px = (script ? 12 : l.size) * 96 / 72 * z, font = script ? fontCSS('courier') : fontCSS(l.font), lead = script ? 1 : l.lead, pen = document.createElement('canvas').getContext('2d'); pen.font = `${px}px ${font}`;
+  const l = look(), script = isScript(note), sheet = script || l.page !== 'none', wide = script ? PAPERS[prefs.scriptPage].w : l.page === 'custom' ? l.pw : PAPERS[l.page].w, room = $('desk').clientWidth - (sheet ? 28 : 0) - (gutter = l.numbers ? numbersWide() : 0), z = sheet ? Math.max(.3, Math.min(l.zoom / 100, room > 0 ? room / (wide * MM) : 9)) : 1, px = (script ? 12 : l.size) * 96 / 72 * z, font = script ? fontCSS('courier') : fontCSS(l.font), lead = script ? 1 : l.lead, pen = document.createElement('canvas').getContext('2d'); pen.font = `${px}px ${font}`;
   const abc = 'the quick brown fox jumps over a lazy dog and then rests ', ch = pen.measureText(abc).width / abc.length; let w, left, right, top, bottom, height;
   if (script) { const p = PAPERS[prefs.scriptPage]; w = p.w * MM * z; left = 38.1 * MM * z; right = w - left - ch * 60.5; top = bottom = 25.4 * MM * z; height = p.h * MM * z; }
   else if (sheet) { const p = l.page === 'custom' ? { w: l.pw, h: l.ph } : PAPERS[l.page]; w = p.w * MM * z; left = right = Math.min(l.margin, p.w * .4) * MM * z; top = bottom = l.margin * MM * z; height = p.h * MM * z; }
@@ -281,13 +287,13 @@ function apply() {
   ed.typewriter = l.typewriter; ed.focus = l.focus; ed.motion = moving(); ed.view.dispatch({ effects: setFocus.of(l.focus) }); if (!(l.typewriter && l.carriage)) ed.view.dom.style.transform = '';
   if (ed.hideMarks === l.marks || ed.spellOn !== prefs.spell || ed.numbers !== l.numbers || ed.worn !== l.worn) { ed.hideMarks = !l.marks; ed.spellOn = prefs.spell; ed.numbers = l.numbers; ed.worn = l.worn; ed.reconfigure(); }
   Object.assign(sound, { on: prefs.sound && !prefs.mute }); sound.volume(prefs.volume / 100); $('b-sounds').replaceChildren(icon(prefs.mute ? 'mute' : 'sound')); for (const p of ['look', 'sounds', 'room', 'outline']) $('b-' + p).setAttribute('aria-pressed', prefs.panel === p); $('b-sidebar').setAttribute('aria-pressed', prefs.side); root.classList.toggle('has-panel', !!prefs.panel);
-  pet.tint(); forgetWidths(); requestAnimationFrame(() => { ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
+  pet.tint(); forgetWidths(); requestAnimationFrame(() => { refit(); ed.view.requestMeasure(); moved(); if (ed.typewriter && note) ed.center(true); });
 }
 /** Change one thing about how it looks. It stays with the theme it was changed on. */
 let pageTimer; function setLook(k, v) { (prefs.mods[prefs.theme] ||= {})[k] = v; if (themeOf(prefs.theme)[k] === v || (themeOf(prefs.theme)[k] === undefined && BASE[k] === v)) delete prefs.mods[prefs.theme][k]; apply(); keep(); clearTimeout(pageTimer); pageTimer = setTimeout(paginate, 120); }
 function wear(id) {
   const go = () => { prefs.theme = id; prefs[look(id).dark ? 'dusk' : 'day'] = id; if (prefs.follow && look(id).dark !== nightfall.matches) prefs.follow = false; apply(); paginate(); if (prefs.panel === 'look') pane(); };
-  keep(); if (document.startViewTransition && moving()) document.startViewTransition(go); else go();
+  keep(); if (document.startViewTransition && moving()) { const t = document.startViewTransition(go); for (const x of [t.ready, t.finished]) x.catch(() => {}); } else go(); // being interrupted is fine
 }
 function paginate() {
   if (!note) return; const m = shape; let b = null; if (m.script) b = pagesOf(ed.text, prefs.scriptPage).starts; else if (m.sheet) b = proseBreaks(ed.text, { font: m.font, px: m.px, lead: m.lead, width: m.w - m.left - m.right, height: m.height - m.top - m.bottom, indent: m.l.indent, blank: m.l.indent ? .5 : 1 });

@@ -49,7 +49,7 @@ fn stamp(m: &fs::Metadata) -> f64 { m.modified().ok().and_then(|t| t.duration_si
 pub fn clean_name(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_control() || "\\/:*?\"<>|#^[]".contains(c) { ' ' } else { c }).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s: String = s.trim_start_matches(['.', ' ']).chars().take(120).collect();
+    let s: String = s.trim_start_matches(['.', ' ']).chars().take(120).collect(); let mut end = s.len().min(200); while !s.is_char_boundary(end) { end -= 1; } let s = s[..end].to_string(); // disks count bytes, and Telugu takes three a letter
     let s = s.trim_end_matches(['.', ' ']).to_string();
     let first = s.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
     let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str())
@@ -98,7 +98,7 @@ impl Library {
     fn atomic(&self, rel: &str, text: &str) -> Res<f64> {
         let full = self.abs(rel)?;
         let n = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let tmp = full.with_file_name(format!(".{}.{n}.tmp", base(rel)));
+        let tmp = full.with_file_name(format!(".rayu-{n}.tmp"));
         let go = || { let mut f = fs::File::create(&tmp)?; io::Write::write_all(&mut f, text.as_bytes())?; f.sync_all()?; drop(f); if let Ok(m) = fs::metadata(&full) { let _ = fs::set_permissions(&tmp, m.permissions()); } fs::rename(&tmp, &full)?; fs::metadata(&full) };
         let r = go().map(|m| stamp(&m)).map_err(plain);
         if r.is_err() { let _ = fs::remove_file(&tmp); }
@@ -146,8 +146,10 @@ impl Library {
         let from = self.abs(rel)?; let note = is_note(rel) && from.is_file();
         let target = join(dir_of(rel), &if note { format!("{clean}.{}", Path::new(rel).extension().unwrap().to_string_lossy()) } else { clean.clone() });
         if target == rel { return Ok(Renamed { path: target, links: 0 }); }
-        if target.to_lowercase() != rel.to_lowercase() && self.exists(&target) { return Err(format!("“{clean}” already exists in this folder")); }
-        fs::rename(from, self.abs(&target)?).map_err(plain)?;
+        // Changing only the capitals finds the same file on most disks, but another one on some.
+        let same = || matches!((fs::canonicalize(&from), self.abs(&target).map(fs::canonicalize)), (Ok(a), Ok(Ok(b))) if a == b);
+        if self.exists(&target) && !(target.to_lowercase() == rel.to_lowercase() && same()) { return Err(format!("“{clean}” already exists in this folder")); }
+        fs::rename(&from, self.abs(&target)?).map_err(plain)?;
         let mut links = 0;
         if note {
             let re = RegexBuilder::new(&format!(r"\[\[{}(\||#|\]\])", regex::escape(&stem(rel)))).case_insensitive(true).build().map_err(|e| e.to_string())?;
@@ -231,6 +233,13 @@ mod tests {
     #[test] fn reads_windows_files() {
         let (_d, l) = fresh(); fs::write(l.root.join("W.md"), "\u{feff}# One\r\n\r\ntwo words\r\n").unwrap();
         assert_eq!(l.read("W.md").unwrap().text, "# One\n\ntwo words\n"); assert_eq!(l.search("words").unwrap()[0].pos, 11);
+    }
+    #[test] fn long_names_in_any_script_save() {
+        let (_d, l) = fresh(); for n in ["రాయు ", "a", "日本", "🐈", "é"] { let p = l.create("", &n.repeat(200), "one", false).unwrap(); let r = l.read(&p).unwrap(); l.write(&p, "two", Some(r.mtime)).unwrap(); assert_eq!(l.read(&p).unwrap().text, "two"); std::thread::sleep(std::time::Duration::from_millis(5)); fs::write(l.root.join(&p), "theirs").unwrap(); let s = l.write(&p, "mine", Some(1.0)).unwrap(); assert!(s.conflict); assert_eq!(l.read(&s.path).unwrap().text, "mine"); }
+    }
+    #[test] fn names_that_differ_only_in_case() {
+        let (_d, l) = fresh(); l.create("", "chapter", "low", false).unwrap(); if l.create("", "CHAPTER", "HIGH", false).unwrap() == "CHAPTER.md" { assert!(l.rename("CHAPTER.md", "chapter").is_err()); assert_eq!(l.read("chapter.md").unwrap().text, "low"); assert_eq!(l.read("CHAPTER.md").unwrap().text, "HIGH"); }
+        l.create("", "solo", "x", false).unwrap(); assert_eq!(l.rename("solo.md", "Solo").unwrap().path, "Solo.md");
     }
     #[test] fn keeps_both_versions() {
         let (_d, l) = fresh(); l.create("", "A", "start", false).unwrap(); let r = l.read("A.md").unwrap();

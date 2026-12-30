@@ -54,7 +54,7 @@ export function layout(text, paper = 'letter') {
     wrap(styled(k === 'dialogue' || k === 'paren' ? s.trim() : s, k), LAY[k][1]).forEach((c) => rows.push({ k, c, at: at + (k === 'centered' ? 0 : cut) + (c[0]?.[2] || 0), s: talk ? speech : 0, name })); last = k;
   });
   for (let i = 0; i < rows.length; i++) {
-    const r = rows[i]; let page = pages.at(-1); if (r.k === 'break') { if (page.length) { pages.push([]); starts.push(rows[i + 1]?.at ?? text.length); } continue; } if (r.k === 'blank' && !page.length) continue;
+    const r = rows[i]; let page = pages.at(-1); if (r.k === 'break') { if (page.length) { pages.push([]); starts.push(rows.slice(i + 1).find((x) => x.at != null)?.at ?? text.length); } continue; } if (r.k === 'blank' && !page.length) continue;
     if (page.length >= (r.s && rows[i + 1]?.s === r.s ? MAX - 1 : MAX)) {
       const next = []; const said = page.filter((x) => x.s === r.s && x.k === 'dialogue').length, split = r.s && said >= 2 && r.k !== 'character';
       if (!split) for (;;) { let e = page.length - 1; while (e > 0 && page[e].k === 'blank') e--; if (e < 1 || !(['scene', 'character', 'paren'].includes(page[e].k) || (r.s && page[e].s === r.s))) break; next.unshift(...page.splice(e)); } // take a heading or a name along with what follows it
