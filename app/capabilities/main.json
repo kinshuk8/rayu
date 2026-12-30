@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "What the page may ask of the system. File access goes through Rāyu's own commands, which stay inside the library folder.",
+  "windows": ["main"],
+  "permissions": ["core:event:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

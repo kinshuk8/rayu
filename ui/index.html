@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rāyu</title>
+<!--CSP-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="app.css">
+<style id="pagesize"></style>
+</head>
+<body>
+<div id="app">
+  <aside id="side" aria-label="Library"></aside>
+  <main id="desk">
+    <header id="bar" data-tauri-drag-region></header>
+    <div id="editor"></div>
+    <article id="reader" tabindex="0" hidden></article>
+    <div id="empty" hidden></div>
+    <footer id="foot"></footer>
+  </main>
+  <aside id="panel" aria-label="Settings"></aside>
+</div>
+<div id="print"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

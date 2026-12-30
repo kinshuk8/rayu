@@ -1,0 +1,12 @@
+[workspace]
+members = ["core", "app"]
+resolver = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Sound is rendered in real time, so keep it quick even in debug builds.
+[profile.dev.package.rayu-core]
+opt-level = 2

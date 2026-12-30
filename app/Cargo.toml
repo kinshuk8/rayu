@@ -1,0 +1,31 @@
+[package]
+name = "rayu"
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+description = "A quiet writing app for prose and screenplays"
+authors = ["Kinshuk Kontala"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rayu-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.16"
+notify = "8"
+trash = "5"
+percent-encoding = "2"
+fontdb = "0.23"
+symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4", "aiff"] }
+
+[features]
+default = ["custom-protocol"]
+# Serve the bundled pages from inside the binary.
+custom-protocol = ["tauri/custom-protocol"]
