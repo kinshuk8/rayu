@@ -1,6 +1,10 @@
 # The Mac installer window. Used by: dmgbuild -s installer/dmg.py -D app=<Rāyu.app> "Rāyu" <file.dmg>
 # It writes the layout itself, so it needs no screen and looks the same every time.
 import os, unicodedata
+from mac_alias import Alias
+# The packaging tool spells the disk's name one way and the path to it another, and gets lost at the ā. Give it one spelling.
+if not hasattr(Alias, 'plain'):
+    Alias.plain = Alias.for_file; Alias.for_file = staticmethod(lambda p: Alias.plain(unicodedata.normalize('NFC', p)))
 app = defines['app']; name = os.path.basename(app.rstrip('/'))
 format = 'ULFO'; filesystem = 'HFS+'
 files = [app]; symlinks = {'Applications': '/Applications'}; hide_extensions = [name]
